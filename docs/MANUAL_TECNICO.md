@@ -131,5 +131,5 @@ DIALOGO_PRUEBA_MODELO=/ruta/modelo.gguf DIALOGO_PRUEBA_GPU=amd,intel go test -ru
 | Conversación completa en Linux x64 con el motor real, en CPU y en Vulkan por software | Velocidad con una GPU o NPU física |
 | Instalación de los paquetes de CUDA, ROCm, SYCL y OpenVINO en Linux, y paso al siguiente motor cuando falta la gráfica | CUDA, ROCm, SYCL y OpenVINO ejecutando en su hardware |
 | El programa de Android en emulación ARM | La aplicación completa en un móvil |
-| El `.exe` en Wine, con su motor en CPU | Windows real |
+| El `.exe` en Wine: arranca, descarga el motor, mide, elige la CPU, genera texto y se cierra sin dejar procesos | Una conversación completa en Windows. En Wine generaba un token por segundo y no dio tiempo a acabarla |
 | Conversación a través de FreeLLMAPI con respuestas simuladas | Calidad de la charla con modelos concretos |
