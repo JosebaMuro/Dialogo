@@ -1,0 +1,129 @@
+package org.dialogo;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.webkit.DownloadListener;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/** Una ventana con la página que sirve el programa. */
+public class Principal extends Activity {
+    private WebView web;
+    private String cargada;
+    private final Handler reloj = new Handler();
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        web = new WebView(this);
+        web.setBackgroundColor(getResources().getColor(R.color.fondo));
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String u) {
+                if (u.equals("dialogo://carpeta")) { pedirCarpeta(); return true; }
+                if (u.equals("dialogo://salir")) { salir(); return true; }
+                String d = Servicio.direccion;
+                return d == null || !u.startsWith(d + "/"); // no se navega a ningún otro sitio
+            }
+        });
+        web.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(String u, String a, String c, String m, long n) { compartir(u); }
+        });
+        setContentView(web);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        abrir();
+    }
+
+    private void abrir() {
+        Servicio.error = null;
+        startService(new Intent(this, Servicio.class));
+        reloj.post(espera);
+    }
+
+    /** Espera a que el programa conteste y carga la página. */
+    private final Runnable espera = new Runnable() {
+        @Override public void run() {
+            final String d = Servicio.direccion;
+            if (Servicio.error != null) { fallo(Servicio.error); return; }
+            if (d == null) { reloj.postDelayed(this, 150); return; }
+            new Thread(new Runnable() { @Override public void run() {
+                boolean ok = false;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(d + "/api/ping").openConnection();
+                    c.setRequestProperty("Cookie", "ficha=" + Servicio.ficha);
+                    ok = c.getResponseCode() == 200;
+                    c.disconnect();
+                } catch (Exception e) { /* aún no */ }
+                final boolean listo = ok;
+                reloj.post(new Runnable() { @Override public void run() {
+                    if (!listo) reloj.postDelayed(espera, 150);
+                    else if (!d.equals(cargada)) { cargada = d; web.loadUrl(d + "/?ficha=" + Servicio.ficha); }
+                } });
+            } }).start();
+        }
+    };
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (cargada != null && !cargada.equals(Servicio.direccion)) abrir(); // el sistema lo cerró mientras tanto
+    }
+
+    private void fallo(String t) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setMessage(t).setCancelable(false)
+            .setPositiveButton("Volver a abrir", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int i) { abrir(); } })
+            .setNegativeButton("Cerrar", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int i) { salir(); } }).show();
+    }
+
+    private void salir() { stopService(new Intent(this, Servicio.class)); finishAndRemoveTask(); }
+
+    private void pedirCarpeta() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Toast.makeText(this, "Activa el permiso y vuelve: los modelos irán a la carpeta Dialogo", Toast.LENGTH_LONG).show();
+            try { startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { startActivity(new Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION")); }
+        } else requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, 2);
+    }
+
+    @Override public void onRequestPermissionsResult(int n, String[] p, int[] r) {
+        if (n == 2 && r.length > 0 && r[0] == 0) Toast.makeText(this, "Cierra Diálogo y vuelve a abrirlo para usar la carpeta", Toast.LENGTH_LONG).show();
+    }
+
+    private void compartir(final String u) {
+        final String d = Servicio.direccion;
+        if (d == null || !u.startsWith(d + "/")) return;
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                c.setRequestProperty("Cookie", "ficha=" + Servicio.ficha);
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                InputStream e = c.getInputStream();
+                byte[] b = new byte[8192];
+                for (int n; (n = e.read(b)) > 0; ) o.write(b, 0, n);
+                final Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, o.toString("UTF-8"));
+                startActivity(Intent.createChooser(i, "Compartir conversación"));
+            } catch (Exception x) {
+                reloj.post(new Runnable() { @Override public void run() { Toast.makeText(Principal.this, "No se pudo compartir la conversación", Toast.LENGTH_LONG).show(); } });
+            }
+        } }).start();
+    }
+
+    /** Atrás no corta la conversación: deja la aplicación en segundo plano. */
+    @Override public void onBackPressed() { moveTaskToBack(true); }
+    @Override protected void onDestroy() { reloj.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy(); }
+}

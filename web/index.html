@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diálogo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='11' cy='16' r='9' fill='%230f6b78'/%3E%3Ccircle cx='21' cy='16' r='9' fill='%23b23a6f' opacity='.85'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-vista="charla">
+<nav class="vistas" aria-label="Vistas">
+  <button data-ir="a"></button><button data-ir="charla">Conversación</button><button data-ir="b"></button>
+</nav>
+<div class="mesa">
+  <aside class="agente" data-agente="a"></aside>
+  <main>
+    <header>
+      <h1 id="titulo">Diálogo</h1>
+      <div class="cabecera">
+        <select id="historial" aria-label="Conversaciones guardadas"></select>
+        <button id="nueva">Nueva</button>
+        <button id="abrir-modelos">Modelos</button>
+      </div>
+    </header>
+    <p id="aviso" role="alert" hidden></p>
+
+    <form id="crear">
+      <label for="tema">¿De qué quieres que hablen?</label>
+      <textarea id="tema" name="tema" rows="4" maxlength="4000" required placeholder="¿Cuál es la mejor manera de aprender un oficio?"></textarea>
+      <fieldset id="modos"><legend>Cómo hablan</legend></fieldset>
+      <div class="numeros">
+        <label>Turnos en total<input name="turnos" type="number" min="2" max="200" value="12" required></label>
+        <label>Repasan cada (rondas)<input name="repaso" type="number" min="1" max="10" value="2" required></label>
+        <label>Pausa entre turnos (s)<input name="pausa" type="number" min="0" max="60" step="0.5" value="2" required></label>
+      </div>
+      <p id="quien"></p>
+      <button class="principal">Empezar conversación</button>
+    </form>
+
+    <section id="charla" hidden>
+      <ol id="mensajes"></ol>
+      <p id="actividad" role="status"></p>
+      <footer>
+        <form id="decir">
+          <input name="texto" maxlength="4000" autocomplete="off" aria-label="Mensaje para los dos" placeholder="Intervén: los dos te leerán" required>
+          <button>Enviar</button>
+        </form>
+        <div class="mandos">
+          <button id="pausar">Pausar</button>
+          <button id="seguir" class="principal">Seguir</button>
+          <button id="terminar">Terminar</button>
+          <a id="exportar" download>Descargar</a>
+          <button id="borrar">Borrar</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <aside class="agente" data-agente="b"></aside>
+</div>
+
+<template id="t-agente">
+  <div class="ficha">
+    <h2></h2>
+    <p class="persona"></p>
+    <details>
+      <summary>Cambiar agente</summary>
+      <form>
+        <label>Nombre<input name="nombre" maxlength="40" required></label>
+        <label>Personalidad<textarea name="personalidad" rows="5" maxlength="2000" required></textarea></label>
+        <label>Conexión<select name="conexion"></select></label>
+        <label>Modelo<input name="modelo" maxlength="200" required autocapitalize="off" spellcheck="false"></label>
+        <select class="lista" aria-label="Modelos disponibles"></select>
+        <label>Temperatura<input name="temperatura" type="number" min="0" max="2" step="0.1" required></label>
+        <button class="principal">Guardar cambios</button>
+      </form>
+    </details>
+  </div>
+  <section class="cuaderno">
+    <div class="tapa"><h3></h3><button class="vaciar">Vaciar</button></div>
+    <p class="vacio"></p>
+    <ul></ul>
+  </section>
+</template>
+<dialog id="modelos">
+  <div class="tapa"><h2>Modelos</h2><button class="cerrar">Cerrar</button></div>
+  <p id="aviso-modelos" role="alert" hidden></p>
+  <div id="fase" hidden><p></p><progress></progress><button>Cancelar</button></div>
+
+  <section>
+    <h3>En este equipo</h3>
+    <p id="equipo" class="suave"></p>
+    <ul id="instalados"></ul>
+    <h4>Descargar</h4>
+    <ul id="catalogo"></ul>
+    <details>
+      <summary>Usar otro modelo</summary>
+      <form id="por-enlace"><label>Enlace a un fichero .gguf<input name="enlace" type="url" required placeholder="https://huggingface.co/…/modelo-Q4_0.gguf"></label><button>Descargar</button></form>
+      <form id="por-ruta"><label>Fichero o carpeta que ya tengas<input name="ruta" required autocapitalize="off" spellcheck="false"></label><button>Añadir</button></form>
+      <button id="carpeta-movil" hidden>Usar la carpeta Dialogo del móvil</button>
+      <p class="suave" id="donde"></p>
+      <ul id="rutas"></ul>
+    </details>
+  </section>
+
+  <section>
+    <h3>Por API</h3>
+    <p class="suave">FreeLLMAPI, Ollama, LM Studio, OpenRouter, OpenAI o cualquier servicio compatible con OpenAI.</p>
+    <ul id="conexiones"></ul>
+    <button id="otra-conexion">Añadir conexión</button>
+  </section>
+  <p><button id="salir">Cerrar Diálogo</button></p>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

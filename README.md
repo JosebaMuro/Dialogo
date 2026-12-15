@@ -1,0 +1,29 @@
+# Diálogo
+
+Dos agentes de IA conversan y aprenden uno del otro, con modelos en tu equipo o por API. Pensado para [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) y compatible con cualquier servicio que hable como OpenAI.
+
+![Dos agentes conversando, cada uno con su cuaderno](docs/captura.png)
+
+- **Aprenden con memoria.** Cada nota sale de una frase real del otro y se usa en las conversaciones siguientes.
+- **Local o por API, o mezclado.** Cada agente elige su conexión y su modelo.
+- **Motor local incluido.** Mide las opciones que encajan con tu hardware (CUDA, ROCm, SYCL, OpenVINO, Vulkan, Adreno, Hexagon, CPU) y usa la más rápida.
+- **Windows, Linux y Android**, sin instalar nada más.
+
+## Descargar
+
+En [Releases](../../releases/latest). Para verlo sin modelos ni claves: `dialogo -demo`
+
+## Documentación
+
+- [Manual de usuario](docs/MANUAL_USUARIO.md)
+- [Manual técnico](docs/MANUAL_TECNICO.md), con lo que está comprobado y lo que falta por comprobar
+
+## Construir
+
+```
+./construir.sh escritorio
+```
+
+Solo hace falta Go. Para Android, mira el manual técnico.
+
+Licencia MIT. El motor es [llama.cpp](https://github.com/ggml-org/llama.cpp): ver [TERCEROS.md](TERCEROS.md).
