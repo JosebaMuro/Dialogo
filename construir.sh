@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Construye todo en salida/. Uso: ./construir.sh [escritorio] [android]   (sin nada, todo)
 # Escritorio: solo hace falta Go. Android: además aapt, apksigner, zipalign, dalvik-exchange,
-# libandroid-23-java, binutils-aarch64-linux-gnu y un JDK (paquetes de Debian o Ubuntu), y python3-pil para los iconos.
+# libandroid-23-java, binutils-aarch64-linux-gnu y un JDK (paquetes de Debian o Ubuntu), y unzip y python3-pil para los iconos.
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(sed -n 's/^const version = "\(.*\)"/\1/p' main.go)
@@ -47,9 +47,21 @@ if [[ $que == *android* ]]; then
     done
   done
   rm -rf $T/x
-  # 2. El programa
+  # 2. FreeLLMAPI y Node para Android, tal como los publica el proyecto Freellmapi-apk
+  FV=0.16.55-android.2 FS=b1429339c97d45371aa5b4cbfb047776d8c450100ceebc04d966b1cd65d25035
+  f=FreeLLMAPI-$FV-arm64-v8a.apk
+  [ -f "salida/motor/$f" ] || curl -fL -o "salida/motor/$f" "https://github.com/JosebaMuro/Freellmapi-apk/releases/download/v$FV/$f"
+  echo "$FS  salida/motor/$f" | sha256sum -c --quiet
+  rm -rf salida/freellmapi; mkdir -p salida/freellmapi $T/f
+  unzip -q "salida/motor/$f" 'assets/*' 'lib/arm64-v8a/*' -d $T/f
+  cp $T/f/assets/{server.zip,server.version,cacert.pem} salida/freellmapi/
+  cp $T/f/assets/nodelibs/arm64-v8a.txt salida/freellmapi/nodelibs.txt
+  cp -r salida/freellmapi $T/raiz/assets/freellmapi
+  cp $T/f/lib/arm64-v8a/{libnode_exec,libtx_*}.so "$L/"
+  rm -rf $T/f
+  # 3. El programa
   compilar android arm64 "$L/libdialogo.so"
-  # 3. La aplicación
+  # 4. La aplicación
   python3 android/iconos.py
   aapt package -f -m -J $T/gen -M android/AndroidManifest.xml -S android/res -I "$SDK"
   javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$SDK" -d $T/clases $(find android/src $T/gen -name '*.java')
@@ -57,7 +69,7 @@ if [[ $que == *android* ]]; then
   aapt package -f -M android/AndroidManifest.xml -S android/res -I "$SDK" -0 arsc -F $T/base.apk
   (cd $T/raiz && aapt add ../base.apk $(find . -type f | sed 's|^\./||') >/dev/null)
   zipalign -f -p 4 $T/base.apk $T/alineada.apk
-  # 4. Firma. La clave se crea la primera vez: guárdala, sin ella no se puede actualizar la aplicación instalada.
+  # 5. Firma. La clave se crea la primera vez: guárdala, sin ella no se puede actualizar la aplicación instalada.
   K=android/firma; mkdir -p $K
   if [ ! -f $K/dialogo.jks ]; then
     head -c 18 /dev/urandom | base64 | tr -d '/+=\n' > $K/clave.txt

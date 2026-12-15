@@ -190,6 +190,16 @@ func (s *Almacen) conversaciones() []*Conversacion {
 	return out
 }
 
+func (s *Almacen) sinConexion(id string) []Conexion {
+	out := []Conexion{}
+	for _, c := range s.Conexiones {
+		if c.ID != id {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func (s *Almacen) conexion(id string) *Conexion {
 	for i := range s.Conexiones {
 		if s.Conexiones[i].ID == id {

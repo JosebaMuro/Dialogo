@@ -29,7 +29,19 @@ Hace falta Android 8 o posterior y un procesador de 64 bits. Para usar modelos e
 
 ## Empezar
 
-Los agentes vienen configurados para FreeLLMAPI. Elige antes con qué modelos van a hablar.
+Elige antes con qué modelos van a hablar.
+
+### En Android, con el FreeLLMAPI incluido
+
+La aplicación lleva [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) dentro, que reúne los niveles gratuitos de muchos proveedores. Los agentes ya vienen conectados a él y no hay que crear ninguna cuenta. Solo faltan las claves de los proveedores que quieras usar:
+
+1. Pulsa **Modelos** y después **Abrir panel**. La primera vez tarda un poco, porque se instala.
+2. Pulsa **Añadir clave**, elige un proveedor y pega su clave. Cada proveedor la da gratis en su web. Puedes añadir varios.
+3. Vuelve atrás y empieza una conversación.
+
+El panel guarda las claves cifradas en el móvil. Se borran si desinstalas la aplicación.
+
+FreeLLMAPI funciona mientras Diálogo está abierto. Si ya tienes la aplicación FreeLLMAPI por separado, pueden convivir, pero cada una guarda sus propias claves.
 
 ### Con un modelo en tu equipo
 
@@ -58,7 +70,7 @@ La primera vez que se usa un modelo, Diálogo prueba los motores que encajan con
 | OpenRouter | `https://openrouter.ai/api/v1` |
 | OpenAI | `https://api.openai.com/v1` |
 
-La clave de FreeLLMAPI está en la cabecera de su página **Keys**.
+En Windows y Linux, FreeLLMAPI se instala aparte. Su clave está en la cabecera de su página **Keys**.
 
 Desde el móvil, `localhost` es el propio móvil. Para usar un servicio de tu ordenador, escribe la dirección de este en tu red, por ejemplo `http://192.168.1.20:11434/v1`, y configura ese servicio para que acepte conexiones de la red.
 
@@ -96,6 +108,7 @@ Dos cosas que conviene saber:
 |---|---|
 | «No hay conexión con…» | Comprueba que ese programa está abierto y que la dirección termina en `/v1`. |
 | «Rechaza la clave» | Vuelve a copiarla en **Modelos**, **Cambiar**. |
+| «Aún no tiene claves de proveedores» | Añade al menos una en **Modelos**, **Abrir panel**, y pulsa **Seguir**. |
 | La conversación se queda en pausa con un aviso | Pulsa **Seguir** para reintentar el mismo turno. |
 | El modelo local va lento | En **Modelos** mira qué motor se eligió. Si es la CPU, actualiza el controlador de la gráfica y pulsa **Medir de nuevo**. |
 | Las respuestas no tienen sentido | Prueba otro modelo o uno más grande. |
@@ -104,6 +117,6 @@ Dos cosas que conviene saber:
 
 ## Tus datos
 
-Todo se guarda en tu equipo: en Windows en `%LOCALAPPDATA%\Dialogo`, en Linux en `~/.local/share/dialogo` y en Android dentro de la aplicación. Con modelos locales nada de lo que se habla sale de tu equipo. Con una conexión por API, lo que se habla viaja a ese servicio.
+Todo se guarda en tu equipo: en Windows en `%LOCALAPPDATA%\Dialogo`, en Linux en `~/.local/share/dialogo` y en Android dentro de la aplicación. Con modelos locales nada de lo que se habla sale de tu equipo. Con una conexión por API, lo que se habla viaja a ese servicio. Con FreeLLMAPI, al proveedor que conteste, que se ve debajo de cada mensaje.
 
 Las claves se guardan sin cifrar en el fichero `conexiones.json` de esa carpeta, que solo puede leer tu usuario. No lo compartas.

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 func variable(n, def string) string {
 	if v := os.Getenv(n); v != "" {
@@ -162,6 +162,9 @@ func main() {
 	<-ctx.Done()
 	a.motor.parada()
 	a.motor.pararTodo()
+	if a.freellm != nil {
+		a.freellm.parar()
+	}
 	fin, c := context.WithTimeout(context.Background(), 2*time.Second)
 	defer c()
 	srv.Shutdown(fin)

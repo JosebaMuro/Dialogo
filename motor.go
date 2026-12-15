@@ -218,10 +218,13 @@ func (c *cola) error() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ls := strings.Split(strings.TrimSpace(string(c.b)), "\n")
-	for _, x := range ls { // el primer error suele ser la causa; los demás, sus consecuencias
+	for i, x := range ls { // el primer error suele ser la causa; los demás, sus consecuencias
 		l := strings.ToLower(x)
 		for _, s := range []string{"error", "fail", "cannot", "unable", "not available", "not found"} {
 			if strings.Contains(l, s) {
+				if strings.HasSuffix(strings.TrimSpace(x), ":") && i+1 < len(ls) { // la causa va en la línea siguiente
+					x += " " + ls[i+1]
+				}
 				return limpio(x, 200)
 			}
 		}

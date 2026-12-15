@@ -103,6 +103,9 @@ func pedir(ctx context.Context, d Destino, metodo, ruta string, cuerpo any, sesi
 	e := &ErrLLM{Estado: res.StatusCode}
 	e.Esperar, _ = strconv.Atoi(res.Header.Get("Retry-After"))
 	detalle := mensajeError(b)
+	if strings.Contains(detalle, "usable provider key") { // reintentar no lo arregla
+		return nil, &ErrLLM{Msg: d.Nombre + " aún no tiene claves de proveedores: añádelas en su panel.", Estado: 424}
+	}
 	switch res.StatusCode {
 	case 401, 403:
 		e.Msg = fmt.Sprintf("%s rechaza la clave. Revísala en Conexiones.", d.Nombre)

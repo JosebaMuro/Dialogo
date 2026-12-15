@@ -272,6 +272,16 @@ for (const id of ['por-enlace', 'por-ruta']) {
 }
 // La aplicación de Android reconoce estas direcciones y abre la pantalla de permisos o se cierra.
 $('#carpeta-movil').onclick = () => { location.href = 'dialogo://carpeta'; };
+$('#panel').onclick = guard(async () => {
+  const b = $('#panel');
+  b.disabled = true;
+  b.textContent = 'Arrancando…';
+  try {
+    const p = await api('POST', 'freellm/panel', {});
+    location.href = `dialogo://panel?url=${encodeURIComponent(p.url)}&ficha=${encodeURIComponent(p.ficha)}`;
+  } finally { b.disabled = false; b.textContent = 'Abrir panel'; }
+});
+$('#usar-dentro').onclick = guard(() => assign(['a', 'b'], 'incluido', 'auto'));
 $('#salir').onclick = guard(async () => {
   if (state.android) { location.href = 'dialogo://salir'; return; }
   await api('POST', 'salir', {});
@@ -357,6 +367,7 @@ guard(async () => {
   $('#modos').append(...state.modos.map(({ id, nombre }, i) =>
     el('label', {}, el('input', { type: 'radio', name: 'modo', value: id, checked: i === 0 }), el('span', { textContent: nombre }))));
   $('#carpeta-movil').hidden = !state.android;
+  $('#dentro').hidden = !state.incluido;
   connect();
   await show(state.activa);
 })();

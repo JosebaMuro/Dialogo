@@ -35,6 +35,11 @@ public class Principal extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 if (u.equals("dialogo://carpeta")) { pedirCarpeta(); return true; }
+                if (u.startsWith("dialogo://panel?")) {
+                    Uri p = Uri.parse(u);
+                    startActivity(new Intent(Principal.this, Panel.class).putExtra("url", p.getQueryParameter("url")).putExtra("ficha", p.getQueryParameter("ficha")));
+                    return true;
+                }
                 if (u.equals("dialogo://salir")) { salir(); return true; }
                 String d = Servicio.direccion;
                 return d == null || !u.startsWith(d + "/"); // no se navega a ningún otro sitio

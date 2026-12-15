@@ -25,12 +25,13 @@ import (
 var web embed.FS
 
 type App struct {
-	ctx    context.Context
-	dir    string
-	idioma string
-	ficha  string // contraseña de la sesión; en Android impide que otra app entre por localhost
-	salir  func()
-	motor  *Motor
+	ctx     context.Context
+	dir     string
+	idioma  string
+	ficha   string // contraseña de la sesión; en Android impide que otra app entre por localhost
+	salir   func()
+	motor   *Motor
+	freellm *FreeLLM // solo en el APK
 
 	mu     sync.Mutex // protege el almacén y las conversaciones
 	alm    *Almacen
@@ -66,8 +67,14 @@ func nuevaApp(ctx context.Context, dir, idioma string) (*App, error) {
 			alm.guardarConv(c)
 		}
 	}
-	_, err = nuevoMotor(a)
-	return a, err
+	if _, err = nuevoMotor(a); err != nil {
+		return nil, err
+	}
+	if a.freellm, err = nuevoFreeLLM(a); err != nil {
+		return nil, err
+	}
+	a.adoptarIncluido()
+	return a, nil
 }
 
 // En Android, la aplicación lee estas marcas para no dejar dormir al móvil solo mientras hay algo en marcha.
@@ -110,6 +117,11 @@ func (a *App) emitir(evento string, v any) {
 func (a *App) destino(ctx context.Context, ag Agente) (Destino, error) {
 	if ag.Conexion == "local" {
 		return a.motor.asegurar(ctx, ag.Modelo)
+	}
+	if ag.Conexion == incluido && a.freellm != nil {
+		d, err := a.freellm.asegurar(ctx)
+		d.Modelo = ag.Modelo
+		return d, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -205,6 +217,9 @@ func (a *App) tomar(s *Sesion) error {
 
 func (a *App) verConexiones() []map[string]any {
 	out := []map[string]any{{"id": "local", "nombre": "Motor local", "fija": true}}
+	if a.freellm != nil {
+		out = append(out, map[string]any{"id": incluido, "nombre": "FreeLLMAPI del móvil", "fija": true})
+	}
 	for _, c := range a.alm.Conexiones {
 		out = append(out, map[string]any{"id": c.ID, "nombre": c.Nombre, "url": c.URL, "tieneClave": c.Clave != ""})
 	}
@@ -262,7 +277,7 @@ func (a *App) rutas() http.Handler {
 		if a.activa != nil && a.activa.ocupada() {
 			act = a.activa.conv.ID
 		}
-		return map[string]any{"agentes": a.alm.Agentes, "cuadernos": a.alm.Lecciones, "conversaciones": convs, "activa": act,
+		return map[string]any{"agentes": a.alm.Agentes, "cuadernos": a.alm.Lecciones, "conversaciones": convs, "activa": act, "incluido": a.freellm != nil,
 			"modos": ms, "conexiones": a.verConexiones(), "motor": a.motor.resumen(), "android": os.Getenv("DIALOGO_APK") != ""}, nil
 	})
 
@@ -293,7 +308,7 @@ func (a *App) rutas() http.Handler {
 		if err := entre(b.Temperatura, "Temperatura", 0, 2); err != nil {
 			return nil, err
 		}
-		if b.Conexion != "local" && a.alm.conexion(b.Conexion) == nil {
+		if b.Conexion != "local" && !(b.Conexion == incluido && a.freellm != nil) && a.alm.conexion(b.Conexion) == nil {
 			return nil, mal("Elige una conexión.")
 		}
 		*ag = Agente{ag.ID, n, p, b.Conexion, m, float64(b.Temperatura)}
@@ -367,13 +382,7 @@ func (a *App) rutas() http.Handler {
 				return nil, errHTTP{409, ag.Nombre + " usa esta conexión. Cámbiasela antes de borrarla."}
 			}
 		}
-		out := []Conexion{}
-		for _, c := range a.alm.Conexiones {
-			if c.ID != id {
-				out = append(out, c)
-			}
-		}
-		a.alm.Conexiones = out
+		a.alm.Conexiones = a.alm.sinConexion(id)
 		return a.verConexiones(), a.alm.guardarConexiones()
 	})
 	en("GET /api/conexiones/{id}/modelos", func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -393,7 +402,7 @@ func (a *App) rutas() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		if id == "freellmapi" {
+		if id == "freellmapi" || id == incluido {
 			vistos, out := map[string]bool{}, []string{}
 			for _, m := range append([]string{"auto", "auto:smart", "auto:fast"}, ms...) {
 				if !vistos[m] {
@@ -404,6 +413,20 @@ func (a *App) rutas() http.Handler {
 			ms = out
 		}
 		return ms, nil
+	})
+
+	// Panel de FreeLLMAPI: la ficha abre su sesión sin pedir contraseña
+	en("POST /api/freellm/panel", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if err := leerCuerpo(r, &struct{}{}); err != nil {
+			return nil, err
+		}
+		if a.freellm == nil {
+			return nil, errHTTP{404, "FreeLLMAPI no viene incluido en esta versión."}
+		}
+		if _, err := a.freellm.asegurar(r.Context()); err != nil {
+			return nil, err
+		}
+		return map[string]string{"url": a.freellm.url, "ficha": a.freellm.ficha}, nil
 	})
 
 	// Motor local

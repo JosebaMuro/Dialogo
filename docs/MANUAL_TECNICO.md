@@ -14,6 +14,7 @@ Un único programa en Go, sin dependencias externas, que sirve la interfaz en `1
 | `hardware.go` | Detección de CPU, GPU, NPU y bibliotecas |
 | `paquetes.go` | Versión de llama.cpp fijada y SHA-256 de cada paquete |
 | `modelos.go`, `descarga.go` | Catálogo, búsqueda de `.gguf` y descargas reanudables |
+| `freellm.go` | FreeLLMAPI dentro del APK: instalación, arranque, cuenta y clave |
 | `almacen.go` | Ficheros JSON |
 | `servidor.go`, `web/` | API HTTP, eventos en directo e interfaz |
 | `android/` | Actividad, servicio en primer plano y recursos |
@@ -67,6 +68,20 @@ En los repasos, el motor local obliga al modelo a respetar un esquema JSON, así
 
 Cada agente envía su propio `X-Session-Id`, y así FreeLLMAPI mantiene un modelo estable por agente. `X-Routed-Via` dice quién contestó y se muestra bajo cada mensaje. Los reintentos propios solo actúan cuando FreeLLMAPI agota su cadena.
 
+### Dentro del APK
+
+El APK lleva el servidor FreeLLMAPI 0.16.55 y Node.js 24.23.0 para Android, tomados del APK publicado por [Freellmapi-apk](https://github.com/JosebaMuro/Freellmapi-apk) (`v0.16.55-android.2`), con su SHA-256 fijado en `construir.sh`.
+
+1. `nuevoFreeLLM()` solo se activa si encuentra `libnode_exec.so`; en Windows y Linux no existe.
+2. El servidor se extrae a la carpeta de datos la primera vez y tras cada actualización. Las bibliotecas de Node se enlazan con su nombre original en cada arranque.
+3. Arranca cuando un agente lo usa, al pedir la lista de modelos o al abrir el panel. Escucha en `127.0.0.1:3001`, o en un puerto libre si ese está ocupado.
+4. Crea una cuenta con una contraseña aleatoria (`freellmapi/cuenta.json`), pide la clave unificada y la usa. La vuelve a pedir en cada turno, por si se cambia en el panel.
+5. Si se cae, el siguiente turno lo levanta. Al cerrar recibe `SIGTERM` para guardar su base de datos.
+
+No se usa el modo `FREEAPI_DESKTOP`, que abre sesión a cualquier programa del mismo equipo: en un móvil, otra aplicación podría entrar en el panel. La sesión se pasa solo a la pantalla del panel.
+
+Para actualizar FreeLLMAPI, publica una versión nueva de Freellmapi-apk y cambia `FV` y `FS` en `construir.sh`.
+
 ## Opciones
 
 | Opción | Variable | Por defecto |
@@ -90,7 +105,7 @@ Cada agente envía su propio `X-Session-Id`, y así FreeLLMAPI mantiene un model
 
 ## Android
 
-Android no permite ejecutar ficheros de la carpeta de datos. Por eso los tres ejecutables van como `lib*.so` en la carpeta que instala el sistema, y las bibliotecas del motor se extraen del APK a la carpeta de datos.
+Android no permite ejecutar ficheros de la carpeta de datos. Por eso los ejecutables van como `lib*.so` en la carpeta que instala el sistema, y las bibliotecas del motor se extraen del APK a la carpeta de datos.
 
 El servicio en primer plano lanza el programa y lee su salida: `@activo` y `@reposo` indican cuándo impedir que el móvil se duerma. Si la aplicación muere, se cierra la entrada del programa y este apaga el motor.
 
@@ -104,7 +119,7 @@ Se compila para API 23 con `targetSdk` 33 y `minSdk` 26. No está preparada para
 ./construir.sh android
 ```
 
-Para Android, en Debian o Ubuntu: `apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java binutils-aarch64-linux-gnu default-jdk-headless python3-pil`.
+Para Android, en Debian o Ubuntu: `apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java binutils-aarch64-linux-gnu default-jdk-headless unzip python3-pil`.
 
 La primera construcción crea la clave de firma en `android/firma/`, que Git ignora. Guárdala: sin ella no se puede actualizar una aplicación ya instalada.
 
@@ -124,7 +139,13 @@ Con los motores reales, que descargan bastante:
 DIALOGO_PRUEBA_MODELO=/ruta/modelo.gguf DIALOGO_PRUEBA_GPU=amd,intel go test -run MotorReal -v -timeout 60m
 ```
 
-### Qué se ha comprobado en la versión 1.0.0
+El FreeLLMAPI del APK se prueba con el Node del equipo (22.13 o posterior), después de `./construir.sh android`:
+
+```
+DIALOGO_PRUEBA_FREELLM=$PWD/salida/freellmapi go test -run FreeLLMReal -v
+```
+
+### Qué se ha comprobado
 
 | Comprobado | Sin comprobar |
 |---|---|
@@ -132,4 +153,5 @@ DIALOGO_PRUEBA_MODELO=/ruta/modelo.gguf DIALOGO_PRUEBA_GPU=amd,intel go test -ru
 | Instalación de los paquetes de CUDA, ROCm, SYCL y OpenVINO en Linux, y paso al siguiente motor cuando falta la gráfica | CUDA, ROCm, SYCL y OpenVINO ejecutando en su hardware |
 | El programa de Android en emulación ARM | La aplicación completa en un móvil |
 | El `.exe` en Wine: arranca, descarga el motor, mide, elige la CPU, genera texto y se cierra sin dejar procesos | Una conversación completa en Windows. En Wine generaba un token por segundo y no dio tiempo a acabarla |
+| El servidor FreeLLMAPI del APK con Node de escritorio: instalación, cuenta, panel, conversación con respuestas simuladas, caída y cierre | El mismo servidor con el Node de Android dentro de esta aplicación. Ese Node y ese servidor sí se prueban en emulador en Freellmapi-apk |
 | Conversación a través de FreeLLMAPI con respuestas simuladas | Calidad de la charla con modelos concretos |

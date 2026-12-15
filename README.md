@@ -7,6 +7,7 @@ Dos agentes de IA conversan y aprenden uno del otro, con modelos en tu equipo o 
 - **Aprenden con memoria.** Cada nota sale de una frase real del otro y se usa en las conversaciones siguientes.
 - **Local o por API, o mezclado.** Cada agente elige su conexión y su modelo.
 - **Motor local incluido.** Mide las opciones que encajan con tu hardware (CUDA, ROCm, SYCL, OpenVINO, Vulkan, Adreno, Hexagon, CPU) y usa la más rápida.
+- **FreeLLMAPI incluido en el APK**, ya conectado: solo hay que añadir las claves de los proveedores.
 - **Windows, Linux y Android**, sin instalar nada más.
 
 ## Descargar
