@@ -55,6 +55,8 @@ La primera vez que se usa un modelo, Diálogo prueba los motores que encajan con
 
 **En el móvil**, ahí mismo está **Usar la carpeta Dialogo del móvil**. Con ese permiso, los modelos se guardan en la carpeta `Dialogo/modelos` de la memoria del teléfono: puedes copiar ahí tus `.gguf`, y no se borran si desinstalas la aplicación.
 
+**Para programar**, la lista incluye dos modelos especializados: **Qwen2.5-Coder 1.5B** (1,1 GB, ligero) y **Qwen2.5-Coder 7B** (4,4 GB, más capaz). Van mejor en **Resolver juntos**. Una buena combinación es un agente con el de programación, que escribe el código, y otro con un modelo general, que lo revisa. Comprueba siempre el código antes de usarlo: Diálogo no lo ejecuta.
+
 ### Por API
 
 1. Pulsa **Modelos** y baja hasta **Por API**.

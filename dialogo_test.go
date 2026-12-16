@@ -460,3 +460,17 @@ func TestEnlaces(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogo(t *testing.T) {
+	visto := map[string]bool{}
+	for _, m := range catalogo {
+		if _, n, err := enlaceModelo(m.URL); err != nil || visto[n] || visto[m.ID] {
+			t.Error(m.ID, err)
+		} else {
+			visto[n], visto[m.ID] = true, true
+		}
+		if m.GB <= 0 || float64(m.RAM) < m.GB*1000*1.5 {
+			t.Error(m.ID, "memoria mal estimada")
+		}
+	}
+}

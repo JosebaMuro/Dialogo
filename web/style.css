@@ -99,11 +99,11 @@ fieldset input:focus-visible + span { outline: 3px solid var(--a); outline-offse
 .turno > b { font-size: .95rem; }
 .turno[data-de=a] > b { color: var(--a); }
 .turno[data-de=b] > b { color: var(--b); }
-.turno > p { white-space: pre-wrap; overflow-wrap: anywhere; padding: .7rem .95rem; margin-top: .2rem; }
-.turno[data-de=a] > p { background: var(--a-claro); border-radius: 2px 14px 14px 14px; }
-.turno[data-de=b] > p { background: var(--b-claro); border-radius: 14px 2px 14px 14px; }
+.turno > .cuerpo { white-space: pre-wrap; overflow-wrap: anywhere; padding: .7rem .95rem; margin-top: .2rem; }
+.turno[data-de=a] > .cuerpo { background: var(--a-claro); border-radius: 2px 14px 14px 14px; }
+.turno[data-de=b] > .cuerpo { background: var(--b-claro); border-radius: 14px 2px 14px 14px; }
 .turno[data-de=mod] { align-self: center; text-align: center; }
-.turno[data-de=mod] > p { border: 1px solid var(--linea); border-radius: 14px; }
+.turno[data-de=mod] > .cuerpo { border: 1px solid var(--linea); border-radius: 14px; }
 .pie { font-size: .8rem; color: var(--suave); margin-top: .25rem; overflow-wrap: anywhere; }
 .pie summary { font-size: inherit; padding: 0; }
 .pie li { padding-left: .8rem; margin-top: .2rem; }
@@ -154,3 +154,6 @@ td:not(:first-child) { font-variant-numeric: tabular-nums; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 .fin { margin: auto; padding: 3rem; text-align: center; }
+.cuerpo span { display: block; }
+.cuerpo pre { margin: .5rem 0; padding: .6rem .75rem; background: var(--hoja); border-radius: 6px; overflow-x: auto; white-space: pre; font: .88rem/1.45 ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", monospace; }
+.cuerpo > :last-child { margin-bottom: 0; }

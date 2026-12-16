@@ -28,6 +28,9 @@ var catalogo = []ModeloCatalogo{
 	{"qwen35-4b", "Qwen3.5 4B", "Equilibrado", 2.58, 7500, "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_0.gguf"},
 	{"gemma4-e4b", "Gemma 4 E4B", "Otra forma de pensar: buena pareja para un Qwen", 4.84, 11500, "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_0.gguf"},
 	{"qwen35-9b", "Qwen3.5 9B", "El más capaz de la lista", 5.68, 14000, "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf"},
+	// Programación. El Qwen2.5-Coder de 3B se queda fuera: su licencia es solo para investigación.
+	{"qwen25-coder-1.5b", "Qwen2.5-Coder 1.5B", "Programación, ligero: para móviles y equipos modestos", 1.07, 4500, "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_0.gguf"},
+	{"qwen25-coder-7b", "Qwen2.5-Coder 7B", "Programación, más capaz", 4.43, 10500, "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_0.gguf"},
 }
 
 type ModeloLocal struct {

@@ -96,6 +96,13 @@ function drawNotebook(id, before = null) {
 const nearEnd = () => { const m = $('#mensajes'); return m.scrollHeight - m.scrollTop - m.clientHeight < 120; };
 const toEnd = () => { const m = $('#mensajes'); m.scrollTop = m.scrollHeight; };
 
+// El texto va tal cual; lo que esté entre ``` se muestra como código, también si aún se está escribiendo.
+function fill(node, text) {
+  node.replaceChildren(...text.split('```').map((part, i) => i % 2
+    ? el('pre', { tabIndex: 0, textContent: part.replace(/^[\w+#.-]*\n/, '').trimEnd() })
+    : el('span', { textContent: part.trim() })).filter((n) => n.textContent));
+  return node;
+}
 function messageNode(m) {
   if (m.de === 'repaso') {
     m.cambios ??= [];
@@ -108,7 +115,7 @@ function messageNode(m) {
     if (m.cambios.length) n.append(el('ul', {}, ...m.cambios.map((c) => el('li', {}, c.texto, el('em', { textContent: ` (${c.tipo})` })))));
     return n;
   }
-  const n = el('li', { className: 'turno' }, el('b', { textContent: m.de === 'mod' ? 'Tú' : m.nombre }), el('p', { textContent: m.texto }));
+  const n = el('li', { className: 'turno' }, el('b', { textContent: m.de === 'mod' ? 'Tú' : m.nombre }), fill(el('div', { className: 'cuerpo' }), m.texto));
   n.dataset.de = m.de;
   if (m.via) {
     n.append(m.notas?.length
@@ -324,7 +331,7 @@ function connect() {
       d.id = 'borrador';
       $('#mensajes').append(d);
     }
-    $('p', d).textContent = texto || '…';
+    fill($('.cuerpo', d), texto || '…');
     if (stick) toEnd();
   });
   on('mensaje', ({ conversacion, mensaje }) => {

@@ -35,7 +35,7 @@ func promptHablar(yo, otro Agente, modo string, ls []Leccion, idioma string) str
 	if len(ls) > 0 {
 		p = append(p, "Notas de tu cuaderno, aprendidas en conversaciones con otros. Aplícalas cuando vengan al caso, sin recitarlas, y cuestiónalas si ahora te parecen erróneas:\n"+cuadernoTexto(ls))
 	}
-	p = append(p, fmt.Sprintf("Habla en %s, en primera persona y en menos de 130 palabras. Di directamente lo que piensas, sin poner tu nombre delante, sin cumplidos y sin resumir lo que acaba de decir el otro. Si no sabes algo, dilo en vez de inventarlo.", idioma))
+	p = append(p, fmt.Sprintf("Habla en %s, en primera persona y en menos de 130 palabras, sin contar el código, que va entre ```. Di directamente lo que piensas, sin poner tu nombre delante, sin cumplidos y sin resumir lo que acaba de decir el otro. Si no sabes algo, dilo en vez de inventarlo.", idioma))
 	return strings.Join(p, "\n\n")
 }
 

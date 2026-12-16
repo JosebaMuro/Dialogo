@@ -55,6 +55,10 @@ Escucha solo en `127.0.0.1`, en un puerto libre, con una clave aleatoria por arr
 
 En los repasos, el motor local obliga al modelo a respetar un esquema JSON, así que hasta los más pequeños devuelven notas legibles.
 
+### Catálogo
+
+Está en `modelos.go`. Para añadir un modelo hace falta un `.gguf` en un solo fichero, con licencia abierta. Se prefiere `Q4_0`, que es el formato que mejor aprovechan las CPU ARM, la GPU Adreno y la NPU Hexagon. El Qwen2.5-Coder de 3B no está porque su licencia es solo para investigación.
+
 ## Aprendizaje
 
 - Se repasa cada `repaso × 2` turnos y al terminar.
