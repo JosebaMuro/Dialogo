@@ -65,6 +65,25 @@ Responde solo con este JSON, con los textos en %[5]s:
 Máximo 3 nuevas. Usa "cambios" cuando algo confirme, ponga en duda o corrija una nota que ya tienes.`, yo.Nombre, yo.Personalidad, otro.Nombre, c, idioma)
 }
 
+func promptOrdenador(archivos []Archivo, ultimo bool) string {
+	l := "Aún no tiene archivos."
+	if len(archivos) > 0 {
+		var n []string
+		for _, a := range archivos {
+			n = append(n, fmt.Sprintf("%s (%d bytes)", a.Nombre, a.Bytes))
+		}
+		l = "Archivos: " + strings.Join(n, ", ") + "."
+	}
+	p := `Compartís un ordenador para trabajar. ` + l + ` Para usarlo, escribe bloques como estos, cada uno con su línea de cierre:
+` + "```archivo suma.js\nmodule.exports = (a, b) => a + b;\n```\n```ejecutar suma.test.js\n```\n```leer notas.txt\n```\n```borrar viejo.js\n```" + `
+«archivo» guarda el archivo entero y sustituye al anterior. «ejecutar» corre un programa JavaScript: puede usar console.log, require('./otro.js'), require('assert'), leer('datos.txt') y escribir('salida.txt', texto), y tiene 10 segundos, sin internet ni paquetes externos. Las páginas .html no se ejecutan: las ve el moderador. Lo que conteste el ordenador te llegará como «[Ordenador]»; no lo inventes nunca.
+Trabaja de verdad en el ordenador en vez de solo describirlo: guarda el código en archivos, pruébalo y revisa lo que haya hecho el otro. Los archivos no cuentan en el límite de palabras.`
+	if ultimo {
+		p += "\nEs tu último uso seguido del ordenador: después le toca al otro."
+	}
+	return p
+}
+
 // El motor local puede obligar al modelo a respetar este formato; así aprenden bien hasta los más pequeños.
 const esquemaRepaso = `{"type":"object","properties":{
 "nuevas":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"texto":{"type":"string","maxLength":400},"tema":{"type":"string","maxLength":60},"cita":{"type":"string","maxLength":300},"confianza":{"type":"integer","minimum":1,"maximum":5}},"required":["texto","tema","cita","confianza"]}},

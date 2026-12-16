@@ -5,6 +5,8 @@ Dos agentes de IA conversan y aprenden uno del otro, con modelos en tu equipo o 
 ![Dos agentes conversando, cada uno con su cuaderno](docs/captura.png)
 
 - **Aprenden con memoria.** Cada nota sale de una frase real del otro y se usa en las conversaciones siguientes.
+- **Trabajan de verdad.** Comparten un ordenador aislado donde guardan archivos, programan en JavaScript y prueban lo que hacen.
+- **No se quedan parados.** Si el servicio falla, lo reintentan solos. Puedes pausar y reanudar cuando quieras, aunque cierres la aplicación.
 - **Local o por API, o mezclado.** Cada agente elige su conexión y su modelo.
 - **Motor local incluido.** Mide las opciones que encajan con tu hardware (CUDA, ROCm, SYCL, OpenVINO, Vulkan, Adreno, Hexagon, CPU) y usa la más rápida.
 - **FreeLLMAPI incluido en el APK**, ya conectado: solo hay que añadir las claves de los proveedores.

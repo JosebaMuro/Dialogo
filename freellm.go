@@ -359,6 +359,12 @@ func (f *FreeLLM) parar() {
 	os.Remove(f.rutaPID())
 }
 
+func (f *FreeLLM) reiniciar() {
+	f.turno.Lock()
+	defer f.turno.Unlock()
+	f.parar()
+}
+
 // Los agentes recién instalados, o que nunca llegaron a configurarse, pasan a usar el que viene dentro.
 func (a *App) adoptarIncluido() {
 	c := a.alm.conexion("freellmapi")

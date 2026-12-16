@@ -37,6 +37,17 @@ type Peticion struct {
 	Esquema     string
 }
 
+// ¿Cuántas veces merece la pena volver a intentarlo más tarde?
+func (e *ErrLLM) intentos() int {
+	switch e.Estado {
+	case 401, 403, 424:
+		return 0
+	case 400, 404, 413, 422: // FreeLLMAPI puede mandar el siguiente intento a otro modelo
+		return 3
+	}
+	return 20
+}
+
 type ErrLLM struct {
 	Msg     string
 	Estado  int
@@ -79,7 +90,7 @@ func pedir(ctx context.Context, d Destino, metodo, ruta string, cuerpo any, sesi
 	}
 	req, err := http.NewRequestWithContext(ctx, metodo, strings.TrimRight(d.URL, "/")+ruta, r)
 	if err != nil {
-		return nil, &ErrLLM{Msg: fmt.Sprintf("La dirección de %s no es válida.", d.Nombre)}
+		return nil, &ErrLLM{Msg: fmt.Sprintf("La dirección de %s no es válida.", d.Nombre), Estado: 424}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if d.Clave != "" {

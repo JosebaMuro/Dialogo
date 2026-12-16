@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +20,13 @@ var huecoDe = map[string]int{"a": 0, "b": 1}
 func vista(id, tema string, ms []Mensaje, caracteres int) []Rol {
 	var utiles []Mensaje
 	for _, m := range ms {
-		if m.esTurno() || m.De == "mod" {
+		if m.esTurno() || m.De == "mod" || m.De == "ordenador" {
 			utiles = append(utiles, m)
+		}
+	}
+	for i := range utiles { // los archivos viejos ya están en el ordenador: no hace falta repetirlos enteros
+		if i < len(utiles)-4 && utiles[i].esTurno() {
+			utiles[i].Texto = resumirArchivos(utiles[i].Texto)
 		}
 	}
 	desde, total := len(utiles), 0
@@ -37,6 +44,8 @@ func vista(id, tema string, ms []Mensaje, caracteres int) []Rol {
 			r.Role = "assistant"
 		} else if m.De == "mod" {
 			r.Content = "[Moderador] " + m.Texto
+		} else if m.De == "ordenador" {
+			r.Content = "[Ordenador] " + m.Texto
 		}
 		if u := &out[len(out)-1]; u.Role == r.Role {
 			u.Content += "\n\n" + r.Content
@@ -59,6 +68,7 @@ type Sesion struct {
 	quiero   string // seguir, pausar, terminar
 	saltar   bool
 	cancelar context.CancelFunc
+	avisa    chan struct{} // abierto mientras se espera para reintentar
 }
 
 func (s *Sesion) ocupada() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.activa }
@@ -82,16 +92,85 @@ func (s *Sesion) lanzar(quiero string) {
 	}()
 }
 
+// La primera vez espera a que acabe el turno; la segunda, o si se esperaba un reintento, para ya.
 func (s *Sesion) pausar() {
 	s.mu.Lock()
-	ok := s.activa && s.quiero == "seguir"
-	if ok {
+	avisar := false
+	switch {
+	case !s.activa:
+	case s.avisa != nil:
 		s.quiero = "pausar"
+		s.despertar()
+	case s.quiero == "pausar":
+		s.cancelar()
+	case s.quiero == "seguir":
+		s.quiero, avisar = "pausar", true
 	}
 	s.mu.Unlock()
-	if ok {
+	if avisar {
 		s.app.emitir("estado", map[string]any{"id": s.conv.ID, "estado": "pausando", "error": "", "turnos": s.conv.Turnos})
 	}
+}
+
+func (s *Sesion) despertar() { // con s.mu tomado
+	if s.avisa != nil {
+		close(s.avisa)
+		s.avisa = nil
+	}
+}
+
+// Adelanta el reintento. Devuelve si había uno esperando.
+func (s *Sesion) yaMismo() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hay := s.avisa != nil
+	s.despertar()
+	return hay
+}
+
+var esperaReintento, esperaMaxima = 10 * time.Second, 5 * time.Minute
+
+// Si el fallo puede ser pasajero, espera y devuelve nil para volver a intentarlo; si no, devuelve el error.
+func (s *Sesion) reintentar(ctx context.Context, err error, fallos *int) error {
+	var e *ErrLLM
+	if !errors.As(err, &e) || ctx.Err() != nil || s.deseo() == "pausar" {
+		return err
+	}
+	*fallos++
+	if tope := e.intentos(); *fallos > tope {
+		if tope > 0 {
+			return fmt.Errorf("%s Se ha reintentado %d veces", e.Msg, tope)
+		}
+		return err
+	}
+	// El FreeLLMAPI incluido puede estar vivo y no contestar: se reinicia.
+	if f := s.app.freellm; f != nil && *fallos%3 == 0 && (e.Estado == 0 || e.Estado == 504) && s.usaIncluido() {
+		f.reiniciar()
+	}
+	d := min(esperaReintento<<min(*fallos-1, 10), esperaMaxima)
+	d = max(d, min(time.Duration(e.Esperar)*time.Second, 15*time.Minute))
+	c := make(chan struct{})
+	s.mu.Lock()
+	s.avisa = c
+	s.mu.Unlock()
+	s.poneEstado("reintentando", e.Msg, time.Now().Add(d).UnixMilli())
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-c:
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	s.avisa = nil
+	s.mu.Unlock()
+	return ctx.Err()
+}
+
+func (s *Sesion) usaIncluido() bool {
+	s.app.mu.Lock()
+	defer s.app.mu.Unlock()
+	return s.app.alm.Agentes["a"].Conexion == incluido || s.app.alm.Agentes["b"].Conexion == incluido
 }
 
 // Corta el turno a medias, hace el último repaso y cierra. Si ya estaba cerrando, cierra sin repaso.
@@ -118,13 +197,15 @@ func (s *Sesion) contexto() context.Context {
 	return ctx
 }
 
-func (s *Sesion) estado(e, err string) {
+func (s *Sesion) estado(e, err string) { s.poneEstado(e, err, 0) }
+
+func (s *Sesion) poneEstado(e, err string, reintento int64) {
 	s.app.mu.Lock()
-	s.conv.Estado, s.conv.Error = e, err
+	s.conv.Estado, s.conv.Error, s.conv.Reintento = e, err, reintento
 	s.app.apuntar(s.app.alm.guardarConv(s.conv))
 	t := s.conv.Turnos
 	s.app.mu.Unlock()
-	s.app.emitir("estado", map[string]any{"id": s.conv.ID, "estado": e, "error": err, "turnos": t})
+	s.app.emitir("estado", map[string]any{"id": s.conv.ID, "estado": e, "error": err, "turnos": t, "reintento": reintento})
 }
 
 func (s *Sesion) poner(m Mensaje) {
@@ -144,42 +225,65 @@ func (s *Sesion) quedan() bool {
 
 func (s *Sesion) bucle() {
 	ctx := s.contexto()
-	if s.deseo() == "terminar" {
-		s.estado("cerrando", "")
-	} else {
-		s.estado("en marcha", "")
+	fallos := 0
+	// intenta repite f hasta que salga bien, cambie lo que se quiere o no merezca la pena insistir.
+	intenta := func(quiero, estado string, f func() error) error {
+		for {
+			err := f()
+			if err == nil {
+				fallos = 0
+				return nil
+			}
+			if err = s.reintentar(ctx, err, &fallos); err != nil || s.deseo() != quiero {
+				return err
+			}
+			s.estado(estado, "")
+		}
 	}
 	var err error
-	for err == nil && s.deseo() == "seguir" && s.quedan() {
-		if err = s.repasarSiToca(ctx, s.conv.Repaso*2); err != nil || s.deseo() != "seguir" {
-			break
+	if s.deseo() == "seguir" {
+		s.estado("en marcha", "")
+		for err == nil && s.deseo() == "seguir" && s.quedan() {
+			err = intenta("seguir", "en marcha", func() error { return s.repasarSiToca(ctx, s.conv.Repaso*2) })
+			if err != nil || s.deseo() != "seguir" {
+				break
+			}
+			err = intenta("seguir", "en marcha", func() error { return s.hablar(ctx) })
+			if err == nil && s.deseo() == "seguir" && s.quedan() {
+				err = dormir(ctx, time.Duration(s.conv.Pausa*float64(time.Second)))
+			}
 		}
-		if err = s.hablar(ctx); err == nil && s.deseo() == "seguir" && s.quedan() {
-			err = dormir(ctx, time.Duration(s.conv.Pausa*float64(time.Second)))
-		}
-	}
-	if err != nil && s.deseo() != "terminar" {
-		s.estado("pausada", textoError(err))
-		return
 	}
 	if s.deseo() == "pausar" {
 		s.estado("pausada", "")
 		return
 	}
+	if err != nil && s.deseo() != "terminar" {
+		s.estado("pausada", textoError(err))
+		return
+	}
+
+	// Cierre: un último repaso de lo que falte.
+	ctx = s.contexto()
 	s.mu.Lock()
+	if s.quiero == "seguir" {
+		s.quiero = "terminar" // ha llegado al final por sí sola
+	}
 	saltar := s.saltar
 	s.mu.Unlock()
 	if !saltar {
-		ctx = s.contexto()
 		s.estado("cerrando", "")
-		if err = s.repasarSiToca(ctx, 1); err != nil {
-			s.mu.Lock()
-			saltar = s.saltar
-			s.mu.Unlock()
-			if !saltar {
-				s.estado("pausada", textoError(err))
-				return
-			}
+		err = intenta("terminar", "cerrando", func() error { return s.repasarSiToca(ctx, 1) })
+		s.mu.Lock()
+		saltar = s.saltar
+		s.mu.Unlock()
+		if s.deseo() == "pausar" {
+			s.estado("pausada", "")
+			return
+		}
+		if err != nil && !saltar {
+			s.estado("pausada", textoError(err))
+			return
 		}
 	}
 	s.estado("terminada", "")
@@ -189,16 +293,18 @@ func textoError(err error) string {
 	if err == context.Canceled {
 		return ""
 	}
-	return err.Error()
+	return strings.TrimSuffix(err.Error(), ".") + "."
 }
 
 func (s *Sesion) hablar(ctx context.Context) error {
 	a := s.app
 	a.mu.Lock()
-	id := "a"
+	id, pasos := "a", 0
 	for _, m := range s.conv.Mensajes {
-		if m.esTurno() {
-			id = otroDe[m.De]
+		if m.esTurno() && m.Paso {
+			id, pasos = m.De, pasos+1 // esperaba al ordenador: sigue el mismo
+		} else if m.esTurno() {
+			id, pasos = otroDe[m.De], 0
 		}
 	}
 	yo, otro := *a.alm.Agentes[id], *a.alm.Agentes[otroDe[id]]
@@ -222,8 +328,15 @@ func (s *Sesion) hablar(ctx context.Context) error {
 	ms = append(ms[:0:0], s.conv.Mensajes...)
 	a.mu.Unlock()
 	avisar("")
-	entrada := append([]Rol{{"system", promptHablar(yo, otro, s.conv.Modo, notas, a.idioma)}}, vista(id, s.conv.Tema, ms, d.Caracteres)...)
-	texto, via, err := chat(ctx, d, Peticion{Mensajes: entrada, Temperatura: yo.Temperatura, MaxTokens: 1500,
+	sistema, tope := promptHablar(yo, otro, s.conv.Modo, notas, a.idioma), 1500
+	if s.conv.Ordenador {
+		sistema += "\n\n" + promptOrdenador(a.ordenador(s.conv.ID).lista(), pasos+1 >= maxPasos)
+		if tope = 3000; d.Local {
+			tope = 1800
+		}
+	}
+	entrada := append([]Rol{{"system", sistema}}, vista(id, s.conv.Tema, ms, d.Caracteres)...)
+	texto, via, err := chat(ctx, d, Peticion{Mensajes: entrada, Temperatura: yo.Temperatura, MaxTokens: tope,
 		Sesion: "dialogo-" + s.conv.ID + "-" + id, Hueco: huecoDe[id]}, avisar)
 	if err != nil {
 		return err
@@ -233,7 +346,20 @@ func (s *Sesion) hablar(ctx context.Context) error {
 	for _, l := range notas {
 		m.Notas = append(m.Notas, l.Texto)
 	}
+	var acciones []Accion
+	if s.conv.Ordenador {
+		acciones = leerAcciones(texto)
+		for _, x := range acciones {
+			m.Paso = m.Paso || x.Orden != "archivo" && x.Orden != "borrar"
+		}
+		m.Paso = m.Paso && pasos+1 < maxPasos
+	}
 	s.poner(m)
+	if len(acciones) > 0 {
+		r := a.ordenador(s.conv.ID).hacer(ctx, acciones, func(v any) bool { return a.emitir("ejecutar", v) })
+		s.poner(Mensaje{De: "ordenador", Agente: id, Nombre: yo.Nombre, Texto: r})
+		a.emitir("ordenador", map[string]any{"conversacion": s.conv.ID, "archivos": a.ordenador(s.conv.ID).lista()})
+	}
 	return nil
 }
 
@@ -257,12 +383,19 @@ func (s *Sesion) repasar(ctx context.Context, id string, total int) error {
 	a.mu.Lock()
 	yo, otro := *a.alm.Agentes[id], *a.alm.Agentes[otroDe[id]]
 	var turnos []Mensaje
+	vistos := 0
 	for _, m := range s.conv.Mensajes {
-		if m.esTurno() {
+		if !m.esTurno() {
+			continue
+		}
+		if vistos >= s.conv.Repasado[id] {
+			m.Texto = resumirArchivos(m.Texto)
 			turnos = append(turnos, m)
 		}
+		if !m.Paso {
+			vistos++
+		}
 	}
-	turnos = turnos[min(s.conv.Repasado[id], len(turnos)):]
 	a.mu.Unlock()
 	var dicho []string
 	for _, m := range turnos {

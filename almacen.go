@@ -44,27 +44,30 @@ type Mensaje struct {
 	Agente  string   `json:"agente,omitempty"`
 	Cambios []Cambio `json:"cambios,omitempty"`
 	Fallo   bool     `json:"fallo,omitempty"`
+	Paso    bool     `json:"paso,omitempty"` // el agente espera al ordenador y sigue él: aún no es un turno completo
 }
 
 func (m Mensaje) esTurno() bool { return m.De == "a" || m.De == "b" }
 
 type Conversacion struct {
-	ID       string         `json:"id"`
-	Tema     string         `json:"tema"`
-	Modo     string         `json:"modo"`
-	Turnos   int            `json:"turnos"`
-	Repaso   int            `json:"repaso"`
-	Pausa    float64        `json:"pausa"`
-	Creada   string         `json:"creada"`
-	Estado   string         `json:"estado"`
-	Error    string         `json:"error,omitempty"`
-	Mensajes []Mensaje      `json:"mensajes"`
-	Repasado map[string]int `json:"repasado"`
+	ID        string         `json:"id"`
+	Tema      string         `json:"tema"`
+	Modo      string         `json:"modo"`
+	Turnos    int            `json:"turnos"`
+	Repaso    int            `json:"repaso"`
+	Pausa     float64        `json:"pausa"`
+	Creada    string         `json:"creada"`
+	Estado    string         `json:"estado"`
+	Error     string         `json:"error,omitempty"`
+	Reintento int64          `json:"reintento,omitempty"` // cuándo se volverá a intentar, en milisegundos
+	Ordenador bool           `json:"ordenador,omitempty"`
+	Mensajes  []Mensaje      `json:"mensajes"`
+	Repasado  map[string]int `json:"repasado"`
 }
 
 func (c *Conversacion) hechos() (n int) {
 	for _, m := range c.Mensajes {
-		if m.esTurno() {
+		if m.esTurno() && !m.Paso {
 			n++
 		}
 	}

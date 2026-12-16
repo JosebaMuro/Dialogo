@@ -96,10 +96,11 @@ func (a *App) apuntar(err error) {
 	}
 }
 
-func (a *App) emitir(evento string, v any) {
+// Devuelve si había alguna pantalla abierta.
+func (a *App) emitir(evento string, v any) bool {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return
+		return false
 	}
 	m := []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", evento, b))
 	a.muOyentes.Lock()
@@ -112,6 +113,7 @@ func (a *App) emitir(evento string, v any) {
 			close(c)
 		}
 	}
+	return len(a.oyentes) > 0
 }
 
 func (a *App) destino(ctx context.Context, ag Agente) (Destino, error) {
@@ -127,7 +129,7 @@ func (a *App) destino(ctx context.Context, ag Agente) (Destino, error) {
 	defer a.mu.Unlock()
 	c := a.alm.conexion(ag.Conexion)
 	if c == nil {
-		return Destino{}, &ErrLLM{Msg: fmt.Sprintf("La conexión de %s ya no existe. Elige otra en su ficha.", ag.Nombre)}
+		return Destino{}, &ErrLLM{Msg: fmt.Sprintf("La conexión de %s ya no existe. Elige otra en su ficha.", ag.Nombre), Estado: 424}
 	}
 	return Destino{Nombre: c.Nombre, URL: c.URL, Clave: c.Clave, Modelo: ag.Modelo, Caracteres: 24000}, nil
 }
@@ -143,11 +145,13 @@ func (e errHTTP) Error() string { return e.msg }
 
 func mal(f string, x ...any) error { return errHTTP{400, fmt.Sprintf(f, x...)} }
 
-func leerCuerpo(r *http.Request, v any) error {
+func leerCuerpo(r *http.Request, v any) error { return leerCuerpoDe(r, v, 100_000) }
+
+func leerCuerpoDe(r *http.Request, v any, tope int64) error {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return errHTTP{415, "Se espera JSON."}
 	}
-	b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 100_000))
+	b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, tope))
 	if err != nil {
 		return errHTTP{413, "Petición demasiado grande."}
 	}
@@ -252,10 +256,13 @@ func (a *App) rutas() http.Handler {
 			json.NewEncoder(w).Encode(v)
 		})
 	}
-	for ruta, x := range map[string][2]string{"GET /{$}": {"index.html", "text/html"}, "GET /app.js": {"app.js", "text/javascript"}, "GET /style.css": {"style.css", "text/css"}} {
+	for ruta, x := range map[string][2]string{"GET /{$}": {"index.html", "text/html"}, "GET /app.js": {"app.js", "text/javascript"}, "GET /style.css": {"style.css", "text/css"}, "GET /ejecutor.html": {"ejecutor.html", "text/html"}} {
 		mux.HandleFunc(ruta, func(w http.ResponseWriter, r *http.Request) {
 			b, _ := web.ReadFile("web/" + x[0])
 			w.Header().Set("Content-Type", x[1]+"; charset=utf-8")
+			if x[0] == "ejecutor.html" { // aquí corre lo que escriben los agentes: sin red y sin acceso a Diálogo
+				w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self'")
+			}
 			w.Write(b)
 		})
 	}
@@ -267,7 +274,7 @@ func (a *App) rutas() http.Handler {
 		defer a.mu.Unlock()
 		convs := []map[string]any{}
 		for _, c := range a.alm.conversaciones() {
-			convs = append(convs, map[string]any{"id": c.ID, "tema": c.Tema, "creada": c.Creada})
+			convs = append(convs, map[string]any{"id": c.ID, "tema": c.Tema, "creada": c.Creada, "estado": c.Estado})
 		}
 		ms := []map[string]string{}
 		for _, id := range ordenModos {
@@ -525,6 +532,7 @@ func (a *App) rutas() http.Handler {
 	en("POST /api/conversaciones", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		var b struct {
 			Tema, Modo            string
+			Ordenador             bool
 			Turnos, Repaso, Pausa Numero
 		}
 		if err := leerCuerpo(r, &b); err != nil {
@@ -547,7 +555,7 @@ func (a *App) rutas() http.Handler {
 			}
 		}
 		c := &Conversacion{ID: nuevoID(), Tema: tema, Modo: b.Modo, Turnos: int(b.Turnos), Repaso: int(b.Repaso), Pausa: float64(b.Pausa),
-			Creada: ahora(), Estado: "pausada", Mensajes: []Mensaje{}, Repasado: map[string]int{}}
+			Creada: ahora(), Estado: "pausada", Ordenador: b.Ordenador, Mensajes: []Mensaje{}, Repasado: map[string]int{}}
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		s := &Sesion{app: a, conv: c}
@@ -599,7 +607,7 @@ func (a *App) rutas() http.Handler {
 		if a.activa == s {
 			a.activa = nil
 		}
-		return nil, os.Remove(a.alm.rutaConv(s.conv.ID))
+		return nil, errors.Join(os.Remove(a.alm.rutaConv(s.conv.ID)), a.ordenador(s.conv.ID).vaciar())
 	})
 	en("POST /api/conversaciones/{id}/{accion}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		var b struct {
@@ -618,9 +626,15 @@ func (a *App) rutas() http.Handler {
 		accion := r.PathValue("accion")
 		switch accion {
 		case "seguir":
-			if s.ocupada() {
+			if s.yaMismo() {
+				// esperaba para reintentar: lo hace ya
+			} else if s.ocupada() {
 				err = errHTTP{409, "La conversación ya está en marcha."}
 			} else if err = a.tomar(s); err == nil {
+				if s.conv.hechos() >= s.conv.Turnos && s.conv.Estado != "terminada" {
+					s.lanzar("terminar") // se pausó durante el último repaso: solo falta ese
+					break
+				}
 				if h := s.conv.hechos(); h >= s.conv.Turnos {
 					if b.Turnos < 2 || b.Turnos > 200 {
 						b.Turnos = 10
@@ -650,6 +664,7 @@ func (a *App) rutas() http.Handler {
 		}
 		return nil, err
 	})
+	a.rutasOrdenador(mux, en)
 	en("POST /api/salir", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		if err := leerCuerpo(r, &struct{}{}); err != nil {
 			return nil, err
@@ -746,6 +761,8 @@ func enMarkdown(c *Conversacion) string {
 					fmt.Fprintf(&b, "> - (%s) %s\n", x.Tipo, x.Texto)
 				}
 			}
+		case "ordenador":
+			fmt.Fprintf(&b, "\n```\n%s\n```\n", m.Texto)
 		case "mod":
 			fmt.Fprintf(&b, "\n**Moderador:** %s\n", m.Texto)
 		default:

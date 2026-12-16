@@ -15,6 +15,7 @@ Un único programa en Go, sin dependencias externas, que sirve la interfaz en `1
 | `paquetes.go` | Versión de llama.cpp fijada y SHA-256 de cada paquete |
 | `modelos.go`, `descarga.go` | Catálogo, búsqueda de `.gguf` y descargas reanudables |
 | `freellm.go` | FreeLLMAPI dentro del APK: instalación, arranque, cuenta y clave |
+| `ordenador.go`, `web/ejecutor.html` | El ordenador compartido: archivos y ejecución aislada |
 | `almacen.go` | Ficheros JSON |
 | `servidor.go`, `web/` | API HTTP, eventos en directo e interfaz |
 | `android/` | Actividad, servicio en primer plano y recursos |
@@ -67,6 +68,28 @@ Está en `modelos.go`. Para añadir un modelo hace falta un `.gguf` en un solo f
 - `recordar()` elige hasta ocho notas por las palabras que comparten con la charla, ponderadas por rareza y confianza.
 - Máximo de 300 notas por cuaderno. Sobran antes las menos fiables y más antiguas.
 - Cada agente ve los últimos 16 mensajes, o menos si no caben.
+
+## Pausas y reintentos
+
+`Sesion.bucle()` envuelve cada turno y cada repaso en `intenta()`. Antes, `chat()` ya hace tres intentos rápidos; si aun así falla, `reintentar()` decide por el estado HTTP:
+
+| Error | Qué hace |
+|---|---|
+| Sin conexión, 429, 5xx o tardanza | Hasta 20 intentos: 10 s, 20 s, 40 s… hasta 5 min. Respeta `Retry-After` hasta 15 min |
+| 400, 404, 413, 422 | Hasta 3 intentos, porque FreeLLMAPI puede elegir otro modelo |
+| 401, 403, falta de claves, motor local que no arranca | Pausa inmediata |
+
+La cuenta se pone a cero con cada acierto. El estado es `reintentando` y `reintento` guarda cuándo toca, en milisegundos. `seguir` lo adelanta y `pausar` lo cancela. El FreeLLMAPI incluido en el APK se reinicia cada tres fallos si no contesta.
+
+## Ordenador compartido
+
+Los agentes lo usan con bloques de texto (`archivo`, `leer`, `ejecutar` y `borrar`) y no con llamadas a herramientas, que muchos modelos gratuitos y pequeños no admiten. Un mensaje que espera respuesta del ordenador lleva `paso` y no cuenta como turno; tras la respuesta sigue el mismo agente, hasta `maxPasos`.
+
+**Archivos.** En `ordenadores/<conversación>`, con `os.Root`, que impide salir de la carpeta también a través de enlaces. Máximo 100 archivos y 5 MB en total; 200 KB por archivo si lo escribe un agente.
+
+**Ejecución.** El servidor manda el evento `ejecutar` y espera 20 segundos a que una pantalla conteste en `POST /api/ejecuciones/{id}`. La pantalla abre un `iframe` con `sandbox="allow-scripts"`, que tiene un origen opaco, y dentro un Worker nuevo para cada programa. La política de `ejecutor.html` es `default-src 'none'`: sin red, sin almacenamiento y sin acceso a la API de Diálogo. A los 10 segundos se corta.
+
+Dentro hay `console`, `require` de archivos propios, un `assert` básico, `leer` y `escribir`. No hay DOM en los programas. Las páginas `.html` se abren en el mismo tipo de marco, con sus `.js` y `.css` metidos dentro.
 
 ## FreeLLMAPI
 
@@ -153,6 +176,8 @@ DIALOGO_PRUEBA_FREELLM=$PWD/salida/freellmapi go test -run FreeLLMReal -v
 
 | Comprobado | Sin comprobar |
 |---|---|
+| Programas de los agentes en Chromium: cálculo, errores, bucles sin fin, y red, almacenamiento y API de Diálogo bloqueados | El ordenador compartido en el WebView de un móvil, y en Firefox |
+| Reintentos, pausa inmediata y reanudación, con fallos simulados | Cortes reales de FreeLLMAPI con proveedores |
 | Conversación completa en Linux x64 con el motor real, en CPU y en Vulkan por software | Velocidad con una GPU o NPU física |
 | Instalación de los paquetes de CUDA, ROCm, SYCL y OpenVINO en Linux, y paso al siguiente motor cuando falta la gráfica | CUDA, ROCm, SYCL y OpenVINO ejecutando en su hardware |
 | El programa de Android en emulación ARM | La aplicación completa en un móvil |

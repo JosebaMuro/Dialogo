@@ -20,7 +20,7 @@ async function api(method, path, body) {
   return data;
 }
 const notice = (msg) => {
-  for (const n of [$('#aviso'), $('#aviso-modelos')]) { n.textContent = msg || ''; n.hidden = !msg; }
+  for (const n of [$('#aviso'), $('#aviso-modelos'), $('#aviso-ordenador')]) { n.textContent = msg || ''; n.hidden = !msg; }
 };
 const guard = (fn) => async (e) => {
   e?.preventDefault?.();
@@ -96,10 +96,19 @@ function drawNotebook(id, before = null) {
 const nearEnd = () => { const m = $('#mensajes'); return m.scrollHeight - m.scrollTop - m.clientHeight < 120; };
 const toEnd = () => { const m = $('#mensajes'); m.scrollTop = m.scrollHeight; };
 
+function codeNode(part) {
+  const order = part.match(/^\s*(?:[\w+#]+\s+)?(archivo|leer|ejecutar|borrar)\s+([^\n]+)(?:\n|$)/i);
+  if (!order) return el('pre', { tabIndex: 0, textContent: part.replace(/^[\w+#.-]*\n/, '').trimEnd() });
+  const verb = { archivo: 'Guarda', leer: 'Lee', ejecutar: 'Ejecuta', borrar: 'Borra' }[order[1].toLowerCase()], body = part.slice(order[0].length).trimEnd();
+  const title = `${verb} ${order[2].trim()}`;
+  return order[1].toLowerCase() === 'archivo' && body
+    ? el('details', { className: 'orden' }, el('summary', { textContent: `${title}, ${body.split('\n').length} líneas` }), el('pre', { tabIndex: 0, textContent: body }))
+    : el('div', { className: 'orden', textContent: title });
+}
 // El texto va tal cual; lo que esté entre ``` se muestra como código, también si aún se está escribiendo.
 function fill(node, text) {
   node.replaceChildren(...text.split('```').map((part, i) => i % 2
-    ? el('pre', { tabIndex: 0, textContent: part.replace(/^[\w+#.-]*\n/, '').trimEnd() })
+    ? codeNode(part)
     : el('span', { textContent: part.trim() })).filter((n) => n.textContent));
   return node;
 }
@@ -115,6 +124,9 @@ function messageNode(m) {
     if (m.cambios.length) n.append(el('ul', {}, ...m.cambios.map((c) => el('li', {}, c.texto, el('em', { textContent: ` (${c.tipo})` })))));
     return n;
   }
+  if (m.de === 'ordenador') {
+    return el('li', { className: 'maquina' }, el('b', { textContent: 'Ordenador' }), el('pre', { tabIndex: 0, textContent: m.texto }));
+  }
   const n = el('li', { className: 'turno' }, el('b', { textContent: m.de === 'mod' ? 'Tú' : m.nombre }), fill(el('div', { className: 'cuerpo' }), m.texto));
   n.dataset.de = m.de;
   if (m.via) {
@@ -124,20 +136,29 @@ function messageNode(m) {
   }
   return n;
 }
+const countdown = () => {
+  const s = Math.max(0, Math.round((conv.reintento - Date.now()) / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
+setInterval(() => { if (conv?.estado === 'reintentando') $('#actividad').textContent = `Volverá a intentarlo sola en ${countdown()}`; }, 1000);
 function drawStatus() {
-  const s = conv.estado, live = s === 'en marcha';
-  $('#pausar').hidden = !live;
-  $('#seguir').hidden = !(s === 'pausada' || s === 'terminada');
-  $('#seguir').textContent = s === 'terminada' ? 'Seguir 10 turnos más' : 'Seguir';
+  const s = conv.estado, waiting = s === 'reintentando';
+  $('#pausar').hidden = !['en marcha', 'pausando', 'reintentando'].includes(s);
+  $('#pausar').textContent = s === 'pausando' ? 'Pausar ya' : 'Pausar';
+  $('#abrir-ordenador').hidden = !conv.ordenador;
+  $('#seguir').hidden = !(s === 'pausada' || s === 'terminada' || waiting);
+  $('#seguir').textContent = s === 'terminada' ? 'Seguir 10 turnos más' : waiting ? 'Reintentar ahora' : 'Seguir';
   $('#terminar').hidden = s === 'terminada';
   $('#terminar').textContent = s === 'cerrando' ? 'Cerrar sin repasar' : 'Terminar';
   $('#borrar').hidden = !(s === 'pausada' || s === 'terminada');
-  const done = conv.mensajes.filter((m) => m.de === 'a' || m.de === 'b').length;
+  const done = conv.mensajes.filter((m) => (m.de === 'a' || m.de === 'b') && !m.paso).length;
   $('#actividad').textContent = {
     'en marcha': `Turno ${Math.min(done + 1, conv.turnos)} de ${conv.turnos}`, pausando: 'Se pausará al acabar este turno',
+    reintentando: `Volverá a intentarlo sola en ${countdown()}`,
     pausada: `En pausa, ${done} de ${conv.turnos} turnos`, cerrando: 'Último repaso antes de cerrar', terminada: `Terminada, ${done} turnos`,
   }[s];
-  if (conv.error) notice(`${conv.error} Pulsa Seguir para reintentarlo.`);
+  if (waiting) notice(conv.error);
+  else if (conv.error) notice(`${conv.error} Pulsa Seguir para reintentarlo.`);
 }
 function drawConversation() {
   $('#crear').hidden = !!conv;
@@ -148,12 +169,13 @@ function drawConversation() {
   $('#mensajes').replaceChildren(...conv.mensajes.map(messageNode));
   $('#exportar').href = `/api/conversaciones/${conv.id}/texto`;
   drawStatus();
+  if (conv.ordenador) api('GET', `conversaciones/${conv.id}/archivos`).then(drawFiles, () => {});
   toEnd();
 }
 function drawHistory() {
   $('#historial').hidden = !state.conversaciones.length;
   $('#historial').replaceChildren(el('option', { value: '', textContent: 'Guardadas' }),
-    ...state.conversaciones.map((c) => el('option', { value: c.id, textContent: c.tema.slice(0, 60) })));
+    ...state.conversaciones.map((c) => el('option', { value: c.id, textContent: `${c.estado === 'terminada' ? '' : c.estado === 'pausada' ? 'En pausa: ' : 'En marcha: '}${c.tema.slice(0, 60)}` })));
   $('#historial').value = conv?.id ?? '';
 }
 async function show(id) {
@@ -172,7 +194,7 @@ $('#crear').onsubmit = guard(async (e) => {
   const button = $('button', e.target);
   button.disabled = true;
   try {
-    const { id } = await api('POST', 'conversaciones', Object.fromEntries(new FormData(e.target)));
+    const { id } = await api('POST', 'conversaciones', { ...Object.fromEntries(new FormData(e.target)), ordenador: e.target.ordenador.checked });
     state = await api('GET', 'estado');
     await show(id);
     $('#tema').value = '';
@@ -192,6 +214,97 @@ $('#borrar').onclick = guard(async () => {
   await api('DELETE', `conversaciones/${conv.id}`);
   state = await api('GET', 'estado');
   await show(null);
+});
+
+/* Ordenador compartido */
+const pc = $('#ordenador'), viewer = $('#visor');
+const filePath = (n) => `conversaciones/${conv.id}/archivos/${n.split('/').map(encodeURIComponent).join('/')}`;
+const frame = () => {
+  const f = el('iframe', { src: '/ejecutor.html', title: 'Programa de los agentes' });
+  f.setAttribute('sandbox', 'allow-scripts');
+  return f;
+};
+// Cada programa estrena un marco aislado, que se tira al acabar.
+function runProgram({ id, principal, archivos }) {
+  const f = frame();
+  f.className = 'oculto';
+  const done = (r) => {
+    clearTimeout(limit);
+    removeEventListener('message', hear);
+    f.remove();
+    api('POST', `ejecuciones/${id}`, { salida: String(r.salida ?? ''), error: String(r.error ?? ''), escritos: r.escritos ?? {} }).catch((e) => notice(e.message));
+  };
+  const limit = setTimeout(() => done({ error: 'El programa no contestó.' }), 15000);
+  const hear = ({ data, source }) => {
+    if (source !== f.contentWindow) return;
+    if (data.listo) f.contentWindow.postMessage({ id, principal, archivos }, '*');
+    else if (data.id === id) done(data);
+  };
+  addEventListener('message', hear);
+  document.body.append(f);
+}
+function drawFiles(files) {
+  $('#abrir-ordenador').textContent = files.length ? `Ordenador (${files.length})` : 'Ordenador';
+  $('#bajar').hidden = !files.length;
+  $('#bajar').href = `/api/conversaciones/${conv.id}/ordenador.zip`;
+  $('#archivos').replaceChildren(...(files.length ? files.map((f) => el('li', {},
+    el('div', { textContent: `${f.nombre}, ${f.bytes < 1000 ? `${f.bytes} bytes` : `${num(f.bytes / 1000)} KB`}` }), buttons(
+      button('Ver', async () => showText(f.nombre, (await api('GET', filePath(f.nombre))).texto)),
+      /\.html?$/i.test(f.nombre) ? button('Abrir página', () => showPage(f.nombre, files)) : null,
+      button('Borrar', async () => { if (confirm(`¿Borrar ${f.nombre}?`)) drawFiles(await api('DELETE', filePath(f.nombre))); }))))
+    : [el('li', { className: 'suave', textContent: 'Está vacío. Los agentes guardarán aquí su trabajo, y tú puedes subir archivos para ellos.' })]));
+}
+function showText(title, text) {
+  $('h2', viewer).textContent = title;
+  $('pre', viewer).textContent = text;
+  $('pre', viewer).hidden = false;
+  $('.marco', viewer).replaceChildren();
+  viewer.showModal();
+}
+// La página se abre en el mismo aislamiento: sus .js y .css se meten dentro, porque no puede pedir nada a nadie.
+async function showPage(name, files) {
+  const doc = new DOMParser().parseFromString((await api('GET', filePath(name))).texto, 'text/html');
+  const dir = name.split('/').slice(0, -1);
+  const find = (ref) => {
+    if (!ref || /^[a-z]+:|^\/\//i.test(ref)) return null;
+    const p = ref.startsWith('/') ? [] : [...dir];
+    for (const x of ref.split(/[?#]/)[0].split('/')) { if (x === '..') p.pop(); else if (x && x !== '.') p.push(x); }
+    return files.some((f) => f.nombre === p.join('/')) ? p.join('/') : null;
+  };
+  const read = async (n) => (await api('GET', filePath(n))).texto;
+  for (const s of doc.querySelectorAll('script[src]')) {
+    const n = find(s.getAttribute('src'));
+    if (n) { s.removeAttribute('src'); s.textContent = (await read(n)).replace(/<\/script/gi, '<\\/script'); }
+  }
+  for (const l of doc.querySelectorAll('link[rel~=stylesheet]')) {
+    const n = find(l.getAttribute('href'));
+    if (n) { const st = doc.createElement('style'); st.textContent = await read(n); l.replaceWith(st); }
+  }
+  const pagina = `<!doctype html>${doc.documentElement.outerHTML}`;
+  $('h2', viewer).textContent = name;
+  $('pre', viewer).hidden = true;
+  const f = frame();
+  const hear = ({ data, source }) => {
+    if (source !== f.contentWindow || !data.listo) return;
+    removeEventListener('message', hear);
+    f.contentWindow.postMessage({ pagina }, '*');
+  };
+  addEventListener('message', hear);
+  $('.marco', viewer).replaceChildren(f);
+  viewer.showModal();
+}
+viewer.onclose = () => $('.marco', viewer).replaceChildren();
+for (const d of [pc, viewer]) $('.cerrar', d).onclick = () => d.close();
+$('#abrir-ordenador').onclick = guard(async () => { drawFiles(await api('GET', `conversaciones/${conv.id}/archivos`)); pc.showModal(); });
+$('#subir').onclick = () => $('#fichero').click();
+$('#fichero').onchange = guard(async (e) => {
+  for (const f of e.target.files) {
+    const r = await fetch(`/api/${filePath(f.name.replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^[^\p{L}\p{N}_]+/u, ''))}`, { method: 'PUT', body: f });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    drawFiles(d);
+  }
+  e.target.value = '';
 });
 
 /* Modelos y conexiones */
@@ -359,12 +472,16 @@ function connect() {
       $('#actividad').textContent = f.avance >= 0 ? `${f.texto}: ${Math.round(f.avance * 100)} %` : f.texto;
     } else if (conv?.estado === 'en marcha') drawStatus();
   });
+  on('ordenador', ({ conversacion, archivos }) => { if (mine(conversacion)) drawFiles(archivos); });
+  on('ejecutar', runProgram);
   on('aviso', ({ texto }) => notice(texto));
   on('estado', ({ id, ...rest }) => {
     if (!mine(id)) return;
     Object.assign(conv, rest);
     if (rest.estado !== 'en marcha' && rest.estado !== 'pausando') dropDraft();
-    if (rest.estado === 'en marcha') notice(null);
+    const saved = state.conversaciones.find((c) => c.id === id);
+    if (saved && saved.estado !== rest.estado && rest.estado !== 'pausando') { saved.estado = rest.estado; drawHistory(); }
+    if (rest.estado === 'en marcha' || rest.estado === 'cerrando') notice(null);
     drawStatus();
   });
 }
@@ -373,6 +490,8 @@ guard(async () => {
   await refresh();
   $('#modos').append(...state.modos.map(({ id, nombre }, i) =>
     el('label', {}, el('input', { type: 'radio', name: 'modo', value: id, checked: i === 0 }), el('span', { textContent: nombre }))));
+  // Trabajar juntos casi siempre pide el ordenador; en lo demás, que lo elija quien quiera.
+  $('#modos').onchange = (e) => { $('#crear').ordenador.checked = e.target.value === 'equipo'; };
   $('#carpeta-movil').hidden = !state.android;
   $('#dentro').hidden = !state.incluido;
   connect();

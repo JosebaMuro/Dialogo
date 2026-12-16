@@ -838,7 +838,7 @@ func (m *Motor) caben(nuevo int64) bool {
 func (m *Motor) asegurar(ctx context.Context, nombre string) (Destino, error) {
 	mod, err := m.app.modeloLocal(nombre)
 	if err != nil {
-		return Destino{}, &ErrLLM{Msg: mayuscula(err.Error()) + "."}
+		return Destino{}, &ErrLLM{Msg: mayuscula(err.Error()) + ".", Estado: 424}
 	}
 	m.turno.Lock()
 	defer m.turno.Unlock()
@@ -872,7 +872,7 @@ func (m *Motor) asegurar(ctx context.Context, nombre string) (Destino, error) {
 			if ctx.Err() != nil {
 				return Destino{}, ctx.Err()
 			}
-			return Destino{}, &ErrLLM{Msg: mayuscula(err.Error()) + "."}
+			return Destino{}, &ErrLLM{Msg: mayuscula(err.Error()) + ".", Estado: 424}
 		}
 		med, _ = m.medicion(mod)
 	}
@@ -904,7 +904,7 @@ func (m *Motor) asegurar(ctx context.Context, nombre string) (Destino, error) {
 		}
 	}
 	m.acabar(err)
-	return Destino{}, &ErrLLM{Msg: fmt.Sprintf("El motor local no arranca con %s: %v.", nombre, err)}
+	return Destino{}, &ErrLLM{Msg: fmt.Sprintf("El motor local no arranca con %s: %v.", nombre, err), Estado: 424}
 }
 
 func mayuscula(s string) string {

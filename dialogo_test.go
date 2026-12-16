@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -169,14 +170,201 @@ func TestTerminarRepasaLoDicho(t *testing.T) {
 	}
 }
 
-func TestFalloDejaEnPausa(t *testing.T) {
-	n := 0
-	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+func TestReintentaSola(t *testing.T) {
+	esperaReintento = 20 * time.Millisecond
+	defer func() { esperaReintento = 10 * time.Second }()
+	var mu sync.Mutex
+	n, buenos := 0, modeloFalso(0, nil)
+	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		n++
+		k := n
+		mu.Unlock()
+		if k > 2 && k < 12 { // se cae después de dos turnos y vuelve más tarde
+			http.Error(w, `{"error":{"message":"sin cuota"}}`, 429)
+			return
+		}
+		buenos.ServeHTTP(w, r)
+	}))
+	if c := b.esperar(b.empezar(4, 2), "terminada"); c.hechos() != 4 || strings.ReplaceAll(quien(c), "r", "") != "abab" {
+		t.Fatal(quien(c))
+	}
+}
+
+func TestReintentoSePuedePararYAdelantar(t *testing.T) {
+	esperaReintento = time.Hour
+	defer func() { esperaReintento = 10 * time.Second }()
+	n := make(chan bool, 100)
+	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n <- true
 		http.Error(w, `{"error":{"message":"sin cuota"}}`, 429)
 	}))
-	if c := b.esperar(b.empezar(4, 1), "pausada"); !strings.Contains(c.Error, "sin cuota") || n != 3 {
-		t.Fatal(c.Error, n)
+	id := b.empezar(4, 1)
+	if c := b.esperar(id, "reintentando"); !strings.Contains(c.Error, "sin cuota") || c.Reintento < time.Now().UnixMilli() || len(n) != 3 {
+		t.Fatalf("%+v %d", c, len(n))
+	}
+	b.api("POST", "conversaciones/"+id+"/seguir", struct{}{}, nil)
+	for i := 0; len(n) < 6 && i < 300; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	b.esperar(id, "reintentando")
+	b.api("POST", "conversaciones/"+id+"/pausar", struct{}{}, nil)
+	if c := b.esperar(id, "pausada"); c.Error != "" || c.Reintento != 0 || len(n) != 6 {
+		t.Fatal(c.Error, len(n))
+	}
+}
+
+func TestErrorSinArregloPausa(t *testing.T) {
+	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "{}", 401) }))
+	if c := b.esperar(b.empezar(4, 1), "pausada"); !strings.Contains(c.Error, "rechaza la clave") {
+		t.Fatal(c.Error)
+	}
+}
+
+func TestPausarYaCortaUnModeloAtascado(t *testing.T) {
+	suelta := make(chan bool)
+	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-suelta:
+		}
+	}))
+	defer close(suelta)
+	id := b.empezar(4, 1)
+	b.esperar(id, "en marcha")
+	b.api("POST", "conversaciones/"+id+"/pausar", struct{}{}, nil)
+	b.api("POST", "conversaciones/"+id+"/pausar", struct{}{}, nil)
+	if c := b.esperar(id, "pausada"); c.Error != "" || c.hechos() != 0 {
+		t.Fatal(c.Error)
+	}
+}
+
+func TestOrdenadorCompartido(t *testing.T) {
+	var mu sync.Mutex
+	var vistos []string
+	guion := []string{
+		"Empiezo.\n```archivo suma.js\nmodule.exports = (a, b) => a + b;\n```\n```ejecutar prueba.js\n```",
+		"Faltaba la prueba.\n```archivo prueba.js\nconsole.log(require('./suma.js')(2, 3));\n```\n```ejecutar prueba.js\n```",
+		"Da 5. Te toca.",
+		"Lo reviso.\n```archivo ../fuera.js\nx\n```\n```archivo LEEME.txt\nhecho\n```",
+	}
+	n := 0
+	b := montar(t, 0, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c struct{ Messages []Rol }
+		json.NewDecoder(r.Body).Decode(&c)
+		mu.Lock()
+		defer mu.Unlock()
+		x := `{"nuevas":[],"cambios":[]}`
+		if !strings.Contains(c.Messages[0].Content, `"nuevas"`) {
+			j, _ := json.Marshal(c.Messages)
+			vistos = append(vistos, string(j))
+			x = guion[n]
+			n++
+		}
+		j, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": x}}}})
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(j)
+	}))
+	// Hace de pantalla: contesta a lo que se manda ejecutar.
+	res, err := http.Get(b.url + "/api/eventos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	go func() {
+		sc := bufio.NewScanner(res.Body)
+		sc.Buffer(nil, 1<<20)
+		for ev := ""; sc.Scan(); {
+			if e, ok := strings.CutPrefix(sc.Text(), "event: "); ok {
+				ev = e
+			} else if d, ok := strings.CutPrefix(sc.Text(), "data: "); ok && ev == "ejecutar" {
+				var x struct {
+					ID       string
+					Archivos map[string]string
+				}
+				json.Unmarshal([]byte(d), &x)
+				r := map[string]any{"salida": "5", "escritos": map[string]string{"salida/r.txt": "5", "../mal": "x"}}
+				if x.Archivos["suma.js"] == "" {
+					r = map[string]any{"error": "falta suma.js"}
+				}
+				b.api("POST", "ejecuciones/"+x.ID, r, nil)
+			}
+		}
+	}()
+	var y struct{ ID string }
+	b.api("POST", "conversaciones", map[string]any{"tema": "una suma", "modo": "equipo", "turnos": 2, "repaso": 5, "pausa": 0, "ordenador": true}, &y)
+	c := b.esperar(y.ID, "terminada")
+	if c.hechos() != 2 || !strings.HasPrefix(quien(c), "aoaoabo") {
+		t.Fatal("turnos", c.hechos(), quien(c))
+	}
+	if x := c.Mensajes[1].Texto; !strings.Contains(x, "suma.js guardado") || !strings.Contains(x, "no existe") {
+		t.Fatal(x)
+	}
+	if x := c.Mensajes[3].Texto; !strings.Contains(x, "\n5\n") || !strings.Contains(x, "Guardó salida/r.txt") || !strings.Contains(x, "No se guardó ../mal") {
+		t.Fatal(x)
+	}
+	if x := c.Mensajes[6].Texto; !strings.Contains(x, "../fuera.js no se ha guardado") {
+		t.Fatal(x)
+	}
+	if !strings.Contains(vistos[1], "[Ordenador] suma.js guardado") || !strings.Contains(vistos[3], "prueba.js (") {
+		t.Fatal("los agentes no ven el ordenador")
+	}
+	var ls []Archivo
+	b.api("GET", "conversaciones/"+y.ID+"/archivos", nil, &ls)
+	if len(ls) != 4 {
+		t.Fatal(ls)
+	}
+	dir := b.a.ordenador(y.ID).dir
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "fuera.js")); err == nil {
+		t.Fatal("ha escrito fuera")
+	}
+	b.api("DELETE", "conversaciones/"+y.ID, nil, nil)
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("no se borra con la conversación")
+	}
+}
+
+func TestOrdenadorNoSale(t *testing.T) {
+	base := t.TempDir()
+	o := &Ordenador{dir: filepath.Join(base, "pc")}
+	os.WriteFile(filepath.Join(base, "secreto.txt"), []byte("s"), 0o600)
+	o.guardar("a.txt", []byte("x"), 10)
+	os.Symlink(filepath.Join(base, "secreto.txt"), filepath.Join(o.dir, "enlace.txt"))
+	for _, n := range []string{"../secreto.txt", "a/../../secreto.txt", filepath.Join(base, "secreto.txt"), "enlace.txt", "", ".", "..", ".oculto", "a\\b", "a/b/c/d/e/f/g"} {
+		if b, err := o.leer(n); err == nil {
+			t.Error("lee", n, string(b))
+		}
+		if n != "enlace.txt" && o.guardar(n, []byte("x"), 10) == nil {
+			t.Error("escribe", n)
+		}
+	}
+	if o.guardar("enlace.txt", []byte("pisado"), 10); string(must(os.ReadFile(filepath.Join(base, "secreto.txt")))) != "s" {
+		t.Error("escribe a través de un enlace")
+	}
+	if o.guardar("grande", make([]byte, 11), 10) == nil {
+		t.Error("no limita el tamaño")
+	}
+	for i := 0; i < maxArchivos+5; i++ {
+		o.guardar(fmt.Sprint("f", i), []byte("x"), 10)
+	}
+	if n := len(o.lista()); n > maxArchivos {
+		t.Error("no limita la cantidad", n)
+	}
+}
+
+func must(b []byte, _ error) []byte { return b }
+
+func TestLeerAcciones(t *testing.T) {
+	as := leerAcciones("Hola\n```js archivo ./a.js\nlet x = 1;\n```\n```ejecutar a.js\n```leer `b.txt`\n```\n```js\nsolo un ejemplo\n```\n```archivo c.js\na medias")
+	s := ""
+	for _, a := range as {
+		s += fmt.Sprint(a.Orden, ":", a.Nombre, ":", a.Cortado, " ")
+	}
+	if s != "archivo:a.js:false ejecutar:a.js:true leer:b.txt:false archivo:c.js:true " || as[0].Texto != "let x = 1;\n" {
+		t.Fatal(s)
+	}
+	if r := resumirArchivos("a\n```archivo x.js\n1\n2\n```\nb\n```js\nc\n```"); r != "a\n(guardó x.js)\nb\n```js\nc\n```" {
+		t.Fatal(r)
 	}
 }
 

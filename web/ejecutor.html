@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ordenador compartido</title>
+<script>
+// Este marco no tiene red ni puede ver Diálogo. Recibe los archivos, corre el programa y devuelve lo que escribió.
+const trabajo = () => {
+  const LIMITE = 20000, salida = [], escritos = {};
+  let largo = 0, pendientes = 0, acabado = false;
+  const ver = (x, d = 0) => {
+    if (typeof x === 'string') return d ? JSON.stringify(x) : x;
+    if (x instanceof Error) {
+      // Solo los sitios del programa, con su línea real: la función que lo envuelve añade dos.
+      const donde = (x.stack || '').split('\n').filter((l) => !/blob:|<anonymous>/.test(l))
+        .flatMap((l) => [...l.matchAll(/([\p{L}\p{N}_][\p{L}\p{N}._ /-]*\.[cm]?js):(\d+):\d+\)?$/gu)]).slice(0, 4).map((m) => `${m[1]}, línea ${m[2] - 2}`);
+      return [`${x.name}: ${x.message}`, ...donde.map((l) => `    en ${l}`)].join('\n');
+    }
+    if (typeof x === 'function') return `[función ${x.name || 'anónima'}]`;
+    if (typeof x !== 'object' || x === null) return typeof x === 'bigint' ? `${x}n` : String(x);
+    if (d > 3) return '…';
+    if (x instanceof Map) return `Map(${x.size}) ${ver([...x], d + 1)}`;
+    if (x instanceof Set) return `Set(${x.size}) ${ver([...x], d + 1)}`;
+    if (x instanceof Date || x instanceof RegExp) return String(x);
+    if (Array.isArray(x) || ArrayBuffer.isView(x)) return `[${[...x].slice(0, 100).map((v) => ver(v, d + 1)).join(', ')}${x.length > 100 ? ', …' : ''}]`;
+    return `{ ${Object.entries(x).slice(0, 50).map(([k, v]) => `${k}: ${ver(v, d + 1)}`).join(', ')} }`;
+  };
+  const decir = (...xs) => {
+    if (largo > LIMITE) return;
+    const t = xs.map((x) => ver(x)).join(' ');
+    largo += t.length;
+    salida.push(largo > LIMITE ? t.slice(0, LIMITE) + '\n[…demasiado texto…]' : t);
+  };
+  const cuenta = {};
+  Object.assign(console, {
+    log: decir, info: decir, warn: decir, debug: decir, error: decir, dir: decir, trace: decir,
+    table: decir, group: decir, groupEnd() {}, assert: (c, ...xs) => { if (!c) decir('Falla:', ...(xs.length ? xs : ['console.assert'])); },
+    time: (k = 'default') => { cuenta[k] = performance.now(); },
+    timeEnd: (k = 'default') => decir(`${k}: ${(performance.now() - cuenta[k]).toFixed(1)} ms`),
+  });
+  const fin = (error) => {
+    if (acabado) return;
+    acabado = true;
+    postMessage({ salida: salida.join('\n'), error: error === undefined ? '' : ver(error), escritos });
+  };
+  // El programa termina cuando no le queda ningún temporizador ni promesa en marcha.
+  const st = setTimeout.bind(self), si = setInterval.bind(self), ct = clearTimeout.bind(self), vivos = new Set();
+  const quiza = () => { if (!pendientes && !vivos.size) st(() => { if (!pendientes && !vivos.size) fin(); }, 30); }; // margen para que avisen las promesas fallidas
+  self.setTimeout = (f, ms, ...a) => { const id = st(() => { vivos.delete(id); try { f(...a); } catch (e) { fin(e); } quiza(); }, ms); vivos.add(id); return id; };
+  self.setInterval = (f, ms, ...a) => { const id = si(() => { try { f(...a); } catch (e) { fin(e); } }, ms); vivos.add(id); return id; };
+  self.clearTimeout = self.clearInterval = (id) => { ct(id); vivos.delete(id); quiza(); };
+  self.onunhandledrejection = (e) => { e.preventDefault(); fin(e.reason); };
+
+  const igual = (a, b) => {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (a instanceof Map || a instanceof Set) return b instanceof a.constructor && igual([...a], [...b]);
+    if (a instanceof Date) return b instanceof Date && +a === +b;
+    const k = Object.keys(a);
+    return k.length === Object.keys(b).length && k.every((x) => Object.hasOwn(b, x) && igual(a[x], b[x]));
+  };
+  class AssertionError extends Error { constructor(m) { super(m); this.name = 'AssertionError'; } }
+  const pide = (c, m, d) => { if (!c) throw m instanceof Error ? m : new AssertionError(m || d); };
+  const assert = Object.assign((c, m) => pide(c, m, 'se esperaba algo verdadero'), {
+    AssertionError, fail: (m) => pide(false, m, 'fallo'),
+    equal: (a, b, m) => pide(a == b, m, `${ver(a, 1)} no es igual a ${ver(b, 1)}`),
+    notEqual: (a, b, m) => pide(a != b, m, `${ver(a, 1)} no debía ser igual a ${ver(b, 1)}`),
+    strictEqual: (a, b, m) => pide(Object.is(a, b), m, `${ver(a, 1)} no es igual a ${ver(b, 1)}`),
+    notStrictEqual: (a, b, m) => pide(!Object.is(a, b), m, `${ver(a, 1)} no debía ser igual a ${ver(b, 1)}`),
+    deepStrictEqual: (a, b, m) => pide(igual(a, b), m, `${ver(a, 1)} no es igual a ${ver(b, 1)}`),
+    throws: (f, e, m) => {
+      try { f(); } catch (x) {
+        if (e instanceof RegExp) pide(e.test(x.message), m, `el error «${x.message}» no encaja con ${e}`);
+        else if (typeof e === 'function' && e.prototype instanceof Error) pide(x instanceof e, m, `se esperaba otro tipo de error, no ${x.name}`);
+        return;
+      }
+      pide(false, typeof e === 'string' ? e : m, 'se esperaba un error');
+    },
+  });
+  assert.ok = (c, m) => assert(c, m);
+  assert.deepEqual = assert.deepStrictEqual;
+  assert.strict = assert;
+
+  self.onmessage = async ({ data: { principal, archivos } }) => {
+    const cargados = {};
+    const ruta = (de, n) => {
+      const p = n.startsWith('.') ? de.split('/').slice(0, -1) : [];
+      for (const x of n.split('/')) { if (x === '..') p.pop(); else if (x && x !== '.') p.push(x); }
+      return p.join('/');
+    };
+    const leer = (n) => {
+      const t = escritos[n] ?? archivos[n];
+      if (t === undefined) throw new Error(`no existe ${n}`);
+      return t;
+    };
+    const escribir = (n, t) => { escritos[n] = typeof t === 'string' ? t : JSON.stringify(t, null, 2); };
+    const Asincrona = (async () => {}).constructor;
+    const cargar = (n, esPrincipal) => {
+      if (cargados[n]) return cargados[n].exports;
+      const modulo = cargados[n] = { exports: {} };
+      const codigo = leer(n);
+      if (/^\s*(import\s.+from\s|import\s*['"]|export\s)/m.test(codigo)) throw new Error(`${n}: aquí se usa require('./x.js') y module.exports, no import ni export`);
+      const pedir = (m) => {
+        if (/^(node:)?assert(\/strict)?$/.test(m)) return assert;
+        const r = ruta(n, m), e = [r, `${r}.js`, `${r}.json`, `${r}/index.js`].find((x) => x in escritos || x in archivos);
+        if (!e) throw new Error(`no existe el módulo ${m}. Solo hay los archivos de este ordenador y 'assert'`);
+        return e.endsWith('.json') ? JSON.parse(leer(e)) : cargar(e);
+      };
+      pedir.main = cargados[principal];
+      let f;
+      try {
+        f = new (esPrincipal ? Asincrona : Function)('require', 'module', 'exports', 'leer', 'escribir', `${codigo}\n//# sourceURL=${n}`);
+      } catch (e) { e.message = `${n}: ${e.message}`; throw e; }
+      const r = f(pedir, modulo, modulo.exports, leer, escribir);
+      return esPrincipal ? r : modulo.exports;
+    };
+    pendientes++;
+    try { await cargar(principal, true); } catch (e) { fin(e); }
+    pendientes--;
+    quiza();
+  };
+};
+
+addEventListener('message', ({ data, source }) => {
+  if (source !== parent) return;
+  if (data.pagina !== undefined) { document.open(); document.write(data.pagina); document.close(); return; }
+  const w = new Worker(URL.createObjectURL(new Blob([`(${trabajo})()`], { type: 'text/javascript' })));
+  const dar = (r) => { clearTimeout(t); w.terminate(); parent.postMessage({ id: data.id, ...r }, '*'); };
+  const t = setTimeout(() => dar({ salida: '', error: 'Tardó más de 10 segundos y se ha parado. Puede tener un bucle sin fin.', escritos: {} }), 10000);
+  w.onmessage = (e) => dar(e.data);
+  w.onerror = (e) => { e.preventDefault(); dar({ salida: '', error: e.message || 'No se pudo ejecutar', escritos: {} }); };
+  w.postMessage({ principal: data.principal, archivos: data.archivos });
+});
+parent.postMessage({ listo: true }, '*');
+</script>

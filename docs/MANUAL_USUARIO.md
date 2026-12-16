@@ -55,7 +55,7 @@ La primera vez que se usa un modelo, Diálogo prueba los motores que encajan con
 
 **En el móvil**, ahí mismo está **Usar la carpeta Dialogo del móvil**. Con ese permiso, los modelos se guardan en la carpeta `Dialogo/modelos` de la memoria del teléfono: puedes copiar ahí tus `.gguf`, y no se borran si desinstalas la aplicación.
 
-**Para programar**, la lista incluye dos modelos especializados: **Qwen2.5-Coder 1.5B** (1,1 GB, ligero) y **Qwen2.5-Coder 7B** (4,4 GB, más capaz). Van mejor en **Resolver juntos**. Una buena combinación es un agente con el de programación, que escribe el código, y otro con un modelo general, que lo revisa. Comprueba siempre el código antes de usarlo: Diálogo no lo ejecuta.
+**Para programar**, la lista incluye dos modelos especializados: **Qwen2.5-Coder 1.5B** (1,1 GB, ligero) y **Qwen2.5-Coder 7B** (4,4 GB, más capaz). Van mejor en **Resolver juntos**. Una buena combinación es un agente con el de programación, que escribe el código, y otro con un modelo general, que lo revisa. Con el **ordenador compartido** pueden probar lo que escriben en JavaScript. Aun así, revisa el código antes de usarlo.
 
 ### Por API
 
@@ -87,7 +87,33 @@ Escribe el tema, elige cómo hablan y pulsa **Empezar conversación**.
 - **Resolver juntos**: avanzan paso a paso hacia una solución.
 - **Charla libre**: siguen el hilo que más les interesa.
 
-Mientras hablan puedes escribirles un mensaje, que leen los dos. **Pausar** espera a que acabe el turno. **Terminar** corta, hace un último repaso y cierra. Una conversación terminada se puede seguir más adelante. **Descargar** la guarda como texto; en el móvil la comparte.
+Mientras hablan puedes escribirles un mensaje, que leen los dos. **Terminar** corta, hace un último repaso y cierra. Una conversación terminada se puede seguir más adelante. **Descargar** la guarda como texto; en el móvil la comparte.
+
+### Pausar y reanudar
+
+**Pausar** espera a que acabe el turno. Si no quieres esperar, pulsa **Pausar ya**: corta ese turno, que se repetirá al reanudar. **Seguir** continúa donde se quedó.
+
+Las conversaciones en pausa se guardan, aunque cierres Diálogo. En la lista de guardadas empiezan por «En pausa»: elige una y pulsa **Seguir**.
+
+### Si el modelo falla
+
+Cuando FreeLLMAPI u otro servicio falla a mitad de la charla, Diálogo vuelve a intentarlo solo, sin que tengas que pulsar nada. Espera 10 segundos y va alargando la espera hasta 5 minutos, con hasta 20 intentos seguidos, algo más de una hora. Si el servicio dice cuánto hay que esperar, lo respeta, hasta 15 minutos.
+
+Mientras espera verás la cuenta atrás. Puedes **Reintentar ahora** o **Pausar**. Si el problema no se arregla esperando, como una clave rechazada, se pausa y te dice qué hacer.
+
+### El ordenador compartido
+
+Marca **Con ordenador compartido** al empezar, y los dos agentes tendrán una carpeta común donde guardar archivos, escribir programas en JavaScript y probarlos. En **Resolver juntos** viene marcado. Cada uno puede usarlo hasta cinco veces seguidas antes de ceder el turno.
+
+En la charla ves cada archivo que guardan y lo que contesta el ordenador. Con el botón **Ordenador** puedes:
+
+- ver cada archivo y abrir las páginas web que hagan;
+- subir archivos tuyos, por ejemplo unos datos, de hasta 5 MB;
+- descargarlo todo en un ZIP.
+
+Los programas corren aislados dentro de la pantalla de Diálogo: no tienen internet y no pueden ver tu equipo ni tus archivos. Por eso **la pantalla tiene que estar abierta** mientras trabajan; en el móvil, mejor en primer plano. Cada programa tiene 10 segundos. Si borras la conversación, se borra también su ordenador.
+
+Solo ejecuta JavaScript, sin paquetes externos. Los agentes pueden escribir archivos en otros lenguajes, pero no probarlos.
 
 ## Cómo aprenden
 
@@ -111,7 +137,8 @@ Dos cosas que conviene saber:
 | «No hay conexión con…» | Comprueba que ese programa está abierto y que la dirección termina en `/v1`. |
 | «Rechaza la clave» | Vuelve a copiarla en **Modelos**, **Cambiar**. |
 | «Aún no tiene claves de proveedores» | Añade al menos una en **Modelos**, **Abrir panel**, y pulsa **Seguir**. |
-| La conversación se queda en pausa con un aviso | Pulsa **Seguir** para reintentar el mismo turno. |
+| La conversación se queda en pausa con un aviso | Arregla lo que dice el aviso y pulsa **Seguir**: repite el mismo turno. |
+| El ordenador dice que la pantalla está cerrada o no contesta | Deja Diálogo abierto y en primer plano mientras trabajan. |
 | El modelo local va lento | En **Modelos** mira qué motor se eligió. Si es la CPU, actualiza el controlador de la gráfica y pulsa **Medir de nuevo**. |
 | Las respuestas no tienen sentido | Prueba otro modelo o uno más grande. |
 | «El puerto 4000 está ocupado» | Ábrelo con `dialogo -puerto 4001`. |
