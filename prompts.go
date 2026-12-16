@@ -75,8 +75,8 @@ func promptOrdenador(archivos []Archivo, ultimo bool) string {
 		l = "Archivos: " + strings.Join(n, ", ") + "."
 	}
 	p := `Compartís un ordenador para trabajar. ` + l + ` Para usarlo, escribe bloques como estos, cada uno con su línea de cierre:
-` + "```archivo suma.js\nmodule.exports = (a, b) => a + b;\n```\n```ejecutar suma.test.js\n```\n```leer notas.txt\n```\n```borrar viejo.js\n```" + `
-«archivo» guarda el archivo entero y sustituye al anterior. «ejecutar» corre un programa JavaScript: puede usar console.log, require('./otro.js'), require('assert'), leer('datos.txt') y escribir('salida.txt', texto), y tiene 10 segundos, sin internet ni paquetes externos. Las páginas .html no se ejecutan: las ve el moderador. Lo que conteste el ordenador te llegará como «[Ordenador]»; no lo inventes nunca.
+` + "```archivo suma.py\ndef suma(a, b):\n    return a + b\n```\n```ejecutar prueba_suma.py\n```\n```leer notas.txt\n```\n```borrar viejo.py\n```" + `
+«archivo» guarda el archivo entero y sustituye al anterior. «ejecutar» corre un programa .py o .js, sin internet ni paquetes externos. Python 3.13 lleva la biblioteca estándar (sin sqlite3, zlib, hilos ni procesos), usa open() con los archivos de este ordenador y tiene 20 segundos; no hay input(). JavaScript puede usar console.log, require('./otro.js'), require('assert'), leer('datos.txt') y escribir('salida.txt', texto), y tiene 10 segundos. Las páginas .html no se ejecutan: las ve el moderador. Lo que conteste el ordenador te llegará como «[Ordenador]»; no lo inventes nunca.
 Trabaja de verdad en el ordenador en vez de solo describirlo: guarda el código en archivos, pruébalo y revisa lo que haya hecho el otro. Los archivos no cuentan en el límite de palabras.`
 	if ultimo {
 		p += "\nEs tu último uso seguido del ordenador: después le toca al otro."

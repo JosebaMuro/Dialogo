@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 func variable(n, def string) string {
 	if v := os.Getenv(n); v != "" {
@@ -98,6 +98,10 @@ func fatal(f string, x ...any) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-ejecutar-python" { // uso interno: ver python.go
+		procesoPython()
+		return
+	}
 	puerto := flag.String("puerto", variable("DIALOGO_PUERTO", "4000"), "puerto de la página")
 	host := flag.String("host", variable("DIALOGO_HOST", "127.0.0.1"), "dirección en la que escucha; no hay contraseña, así que no la abras a una red en la que no confíes")
 	datos := flag.String("datos", carpetaDatos(), "carpeta de memoria, conversaciones y modelos")
@@ -108,7 +112,7 @@ func main() {
 	hw := flag.Bool("hardware", false, "mostrar el hardware detectado y los motores que se probarían")
 	flag.Parse()
 	if *ver {
-		fmt.Println("Diálogo", version, "con llama.cpp", versionMotor)
+		fmt.Println("Diálogo", version, "con llama.cpp", versionMotor, "y Python", versionPython)
 		return
 	}
 	if *hw {

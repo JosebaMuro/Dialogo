@@ -103,7 +103,7 @@ Mientras espera verás la cuenta atrás. Puedes **Reintentar ahora** o **Pausar*
 
 ### El ordenador compartido
 
-Marca **Con ordenador compartido** al empezar, y los dos agentes tendrán una carpeta común donde guardar archivos, escribir programas en JavaScript y probarlos. En **Resolver juntos** viene marcado. Cada uno puede usarlo hasta cinco veces seguidas antes de ceder el turno.
+Marca **Con ordenador compartido** al empezar, y los dos agentes tendrán una carpeta común donde guardar archivos, escribir programas en Python o JavaScript y probarlos. En **Resolver juntos** viene marcado. Cada uno puede usarlo hasta cinco veces seguidas antes de ceder el turno.
 
 En la charla ves cada archivo que guardan y lo que contesta el ordenador. Con el botón **Ordenador** puedes:
 
@@ -111,9 +111,17 @@ En la charla ves cada archivo que guardan y lo que contesta el ordenador. Con el
 - subir archivos tuyos, por ejemplo unos datos, de hasta 5 MB;
 - descargarlo todo en un ZIP.
 
-Los programas corren aislados dentro de la pantalla de Diálogo: no tienen internet y no pueden ver tu equipo ni tus archivos. Por eso **la pantalla tiene que estar abierta** mientras trabajan; en el móvil, mejor en primer plano. Cada programa tiene 10 segundos. Si borras la conversación, se borra también su ordenador.
+Los programas corren aislados: no tienen internet y no pueden ver tu equipo ni tus archivos, solo los de ese ordenador. Si borras la conversación, se borra también su ordenador.
 
-Solo ejecuta JavaScript, sin paquetes externos. Los agentes pueden escribir archivos en otros lenguajes, pero no probarlos.
+| | Python | JavaScript |
+|---|---|---|
+| Tiempo por programa | 20 segundos | 10 segundos |
+| Pantalla de Diálogo | Puede estar cerrada | Tiene que estar abierta; en el móvil, en primer plano |
+| Qué incluye | Python 3.13 con su biblioteca estándar, sin `sqlite3`, `zlib`, hilos ni procesos | Lo propio del lenguaje y `assert` |
+
+El primer programa de Python tarda más, porque Diálogo lo prepara para tu procesador. Los siguientes arrancan enseguida.
+
+No hay paquetes externos, como `numpy`. Los agentes pueden escribir archivos en otros lenguajes, pero no probarlos.
 
 ## Cómo aprenden
 

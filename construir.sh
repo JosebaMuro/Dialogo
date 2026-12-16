@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Construye todo en salida/. Uso: ./construir.sh [escritorio] [android]   (sin nada, todo)
-# Escritorio: solo hace falta Go. Android: además aapt, apksigner, zipalign, dalvik-exchange,
+# Escritorio: hacen falta Go y Python 3. Android: además aapt, apksigner, zipalign, dalvik-exchange,
 # libandroid-23-java, binutils-aarch64-linux-gnu y un JDK (paquetes de Debian o Ubuntu), y unzip y python3-pil para los iconos.
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(sed -n 's/^const version = "\(.*\)"/\1/p' main.go)
 M=$(sed -n 's/^const versionMotor = "\(.*\)"/\1/p' paquetes.go)
 que="${*:-escritorio android}"
-mkdir -p salida
+mkdir -p salida/motor
+# Python aislado para el ordenador compartido: va dentro del ejecutable
+PV=3.13.17 PW=24 PS=ceec2512d4bf2d2377a4791603e9879329c9b6aa0e7514a19ef827cdefe3b274
+f=salida/motor/python-$PV-wasi_sdk-$PW.zip
+[ -f "$f" ] || curl -fL -o "$f" "https://github.com/brettcannon/cpython-wasi-build/releases/download/v$PV/python-$PV-wasi_sdk-$PW.zip"
+echo "$PS  $f" | sha256sum -c --quiet
+python3 python/preparar.py "$f" python/python.zip
 compilar() { CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w" -o "$3" .; }
 
 if [[ $que == *escritorio* ]]; then

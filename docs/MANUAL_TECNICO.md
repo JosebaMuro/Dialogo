@@ -1,6 +1,6 @@
 # Manual técnico de Diálogo
 
-Un único programa en Go, sin dependencias externas, que sirve la interfaz en `127.0.0.1` y coordina los modelos. Es el mismo código en Windows, Linux y Android; en Android lo acompaña una ventana mínima en Java.
+Un único programa en Go que sirve la interfaz en `127.0.0.1` y coordina los modelos. Es el mismo código en Windows, Linux y Android; en Android lo acompaña una ventana mínima en Java.
 
 ## Piezas
 
@@ -15,7 +15,8 @@ Un único programa en Go, sin dependencias externas, que sirve la interfaz en `1
 | `paquetes.go` | Versión de llama.cpp fijada y SHA-256 de cada paquete |
 | `modelos.go`, `descarga.go` | Catálogo, búsqueda de `.gguf` y descargas reanudables |
 | `freellm.go` | FreeLLMAPI dentro del APK: instalación, arranque, cuenta y clave |
-| `ordenador.go`, `web/ejecutor.html` | El ordenador compartido: archivos y ejecución aislada |
+| `ordenador.go`, `web/ejecutor.html` | El ordenador compartido: archivos y ejecución aislada de JavaScript |
+| `python.go`, `memfs.go`, `python/` | Python aislado y su disco en memoria |
 | `almacen.go` | Ficheros JSON |
 | `servidor.go`, `web/` | API HTTP, eventos en directo e interfaz |
 | `android/` | Actividad, servicio en primer plano y recursos |
@@ -87,7 +88,15 @@ Los agentes lo usan con bloques de texto (`archivo`, `leer`, `ejecutar` y `borra
 
 **Archivos.** En `ordenadores/<conversación>`, con `os.Root`, que impide salir de la carpeta también a través de enlaces. Máximo 100 archivos y 5 MB en total; 200 KB por archivo si lo escribe un agente.
 
-**Ejecución.** El servidor manda el evento `ejecutar` y espera 20 segundos a que una pantalla conteste en `POST /api/ejecuciones/{id}`. La pantalla abre un `iframe` con `sandbox="allow-scripts"`, que tiene un origen opaco, y dentro un Worker nuevo para cada programa. La política de `ejecutor.html` es `default-src 'none'`: sin red, sin almacenamiento y sin acceso a la API de Diálogo. A los 10 segundos se corta.
+**Python.** CPython 3.13.17 compilado a WebAssembly ([cpython-wasi-build](https://github.com/brettcannon/cpython-wasi-build)), dentro de [wazero](https://wazero.io), que no necesita nada del sistema.
+
+- No se le da ninguna carpeta. Ve un disco en memoria (`memfs.go`) con una copia de los archivos de la conversación; al terminar se guardan los cambios con las mismas reglas que los demás. No usa `WithDirMount` de wazero, que permite salir con `..`.
+- Sin red, procesos, hilos ni variables de entorno.
+- Corre en otro proceso del mismo ejecutable (`-ejecutar-python`, uso interno), que recibe el encargo por la entrada y se mata a los 20 segundos. Máximo 256 MB para el programa y 10 MB de disco mientras corre.
+- La primera vez se traduce al procesador del equipo y se guarda en `python/` de la carpeta de datos, unos 20 MB. En el entorno de pruebas tardó 3,5 segundos y gastó unos 270 MB de memoria; después, 0,2 segundos. Si el sistema no deja ejecutar código traducido, se interpreta: es mucho más lento, y el límite sube a 90 segundos.
+- `python/preparar.py` quita lo que no puede funcionar o no hace falta, y adapta `asyncio` para que no pida sockets. Si se compila sin `python/python.zip`, Diálogo funciona sin Python.
+
+**JavaScript.** El servidor manda el evento `ejecutar` y espera 20 segundos a que una pantalla conteste en `POST /api/ejecuciones/{id}`. La pantalla abre un `iframe` con `sandbox="allow-scripts"`, que tiene un origen opaco, y dentro un Worker nuevo para cada programa. La política de `ejecutor.html` es `default-src 'none'`: sin red, sin almacenamiento y sin acceso a la API de Diálogo. A los 10 segundos se corta.
 
 Dentro hay `console`, `require` de archivos propios, un `assert` básico, `leer` y `escribir`. No hay DOM en los programas. Las páginas `.html` se abren en el mismo tipo de marco, con sus `.js` y `.css` metidos dentro.
 
@@ -142,13 +151,17 @@ Se compila para API 23 con `targetSdk` 33 y `minSdk` 26. No está preparada para
 
 ```
 ./construir.sh              # todo
-./construir.sh escritorio   # solo hace falta Go 1.24 o posterior
+./construir.sh escritorio   # hacen falta Go 1.24 o posterior y Python 3
 ./construir.sh android
 ```
 
 Para Android, en Debian o Ubuntu: `apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java binutils-aarch64-linux-gnu default-jdk-headless unzip python3-pil`.
 
 La primera construcción crea la clave de firma en `android/firma/`, que Git ignora. Guárdala: sin ella no se puede actualizar una aplicación ya instalada.
+
+### Actualizar Python
+
+Cambia la versión y la suma en `construir.sh`, y `versionPython` en `python.go`. Ejecuta `go test -run Python -v`: comprueba, con archivos de prueba, que los programas no pueden salir de su disco.
 
 ### Actualizar llama.cpp
 
@@ -176,7 +189,8 @@ DIALOGO_PRUEBA_FREELLM=$PWD/salida/freellmapi go test -run FreeLLMReal -v
 
 | Comprobado | Sin comprobar |
 |---|---|
-| Programas de los agentes en Chromium: cálculo, errores, bucles sin fin, y red, almacenamiento y API de Diálogo bloqueados | El ordenador compartido en el WebView de un móvil, y en Firefox |
+| Python en Linux x64: trabajo normal, límites, y archivos de fuera, enlaces, red y procesos bloqueados | Python en un Windows y un móvil reales. Sí funciona con el `.exe` en Wine y con el programa de Android en emulación ARM |
+| Programas JavaScript de los agentes en Chromium: cálculo, errores, bucles sin fin, y red, almacenamiento y API de Diálogo bloqueados | El ordenador compartido en el WebView de un móvil, y en Firefox |
 | Reintentos, pausa inmediata y reanudación, con fallos simulados | Cortes reales de FreeLLMAPI con proveedores |
 | Conversación completa en Linux x64 con el motor real, en CPU y en Vulkan por software | Velocidad con una GPU o NPU física |
 | Instalación de los paquetes de CUDA, ROCm, SYCL y OpenVINO en Linux, y paso al siguiente motor cuando falta la gráfica | CUDA, ROCm, SYCL y OpenVINO ejecutando en su hardware |

@@ -18,11 +18,12 @@ import (
 	"unicode/utf8"
 )
 
-// El ordenador compartido de una conversación: una carpeta y un sitio donde ejecutar JavaScript.
+// El ordenador compartido de una conversación: una carpeta y un sitio donde ejecutar Python y JavaScript.
 //
 // Los archivos se manejan con os.Root, que no deja salir de la carpeta ni con «..» ni con enlaces.
-// Los programas no corren en este proceso ni en el sistema: los ejecuta la pantalla abierta, en un
-// marco aislado del navegador sin red ni acceso a Diálogo (web/ejecutor.html).
+// Los programas no corren en este proceso ni en el sistema. Los de Python van aislados en WebAssembly
+// (python.go). Los de JavaScript los ejecuta la pantalla abierta, en un marco aislado del navegador
+// sin red ni acceso a Diálogo (web/ejecutor.html).
 
 const (
 	maxPasos       = 5 // usos seguidos del ordenador en un mismo turno
@@ -239,8 +240,11 @@ func (o *Ordenador) ejecutar(ctx context.Context, n string, emitir func(any) boo
 	if _, err := o.leer(n); err != nil {
 		return err.Error()
 	}
+	if strings.HasSuffix(strings.ToLower(n), ".py") {
+		return o.ejecutarPython(ctx, n)
+	}
 	if l := strings.ToLower(n); !strings.HasSuffix(l, ".js") && !strings.HasSuffix(l, ".mjs") && !strings.HasSuffix(l, ".cjs") {
-		return "solo se pueden ejecutar programas .js"
+		return "solo se pueden ejecutar programas .py y .js"
 	}
 	archivos := map[string]string{}
 	for _, a := range o.lista() {
@@ -258,7 +262,7 @@ func (o *Ordenador) ejecutar(ctx context.Context, n string, emitir func(any) boo
 		muEjecuciones.Unlock()
 	}()
 	if !emitir(map[string]any{"id": id, "conversacion": o.conv, "principal": n, "archivos": archivos}) {
-		return "no se ha podido ejecutar: la pantalla de Diálogo está cerrada y es la que ejecuta los programas. Sigue sin ejecutar y di que falta probarlo"
+		return "no se ha podido ejecutar: la pantalla de Diálogo está cerrada y es la que ejecuta JavaScript. Usa Python o sigue sin ejecutar y di que falta probarlo"
 	}
 	select {
 	case <-ctx.Done():

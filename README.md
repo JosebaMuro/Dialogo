@@ -5,7 +5,7 @@ Dos agentes de IA conversan y aprenden uno del otro, con modelos en tu equipo o 
 ![Dos agentes conversando, cada uno con su cuaderno](docs/captura.png)
 
 - **Aprenden con memoria.** Cada nota sale de una frase real del otro y se usa en las conversaciones siguientes.
-- **Trabajan de verdad.** Comparten un ordenador aislado donde guardan archivos, programan en JavaScript y prueban lo que hacen.
+- **Trabajan de verdad.** Comparten un ordenador aislado donde guardan archivos, programan en Python y JavaScript, y prueban lo que hacen.
 - **No se quedan parados.** Si el servicio falla, lo reintentan solos. Puedes pausar y reanudar cuando quieras, aunque cierres la aplicación.
 - **Local o por API, o mezclado.** Cada agente elige su conexión y su modelo.
 - **Motor local incluido.** Mide las opciones que encajan con tu hardware (CUDA, ROCm, SYCL, OpenVINO, Vulkan, Adreno, Hexagon, CPU) y usa la más rápida.
@@ -27,6 +27,6 @@ En [Releases](../../releases/latest). Para verlo sin modelos ni claves: `dialogo
 ./construir.sh escritorio
 ```
 
-Solo hace falta Go. Para Android, mira el manual técnico.
+Hacen falta Go y Python 3. Para Android, mira el manual técnico.
 
-Licencia MIT. El motor es [llama.cpp](https://github.com/ggml-org/llama.cpp): ver [TERCEROS.md](TERCEROS.md).
+Licencia MIT. Usa [llama.cpp](https://github.com/ggml-org/llama.cpp), [CPython](https://www.python.org) y [wazero](https://wazero.io): ver [TERCEROS.md](TERCEROS.md).
